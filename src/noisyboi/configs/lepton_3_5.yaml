@@ -1,0 +1,65 @@
+# Teledyne FLIR Lepton 3.5: a tiny thermal camera of 160 x 120 pixels for small robots.
+#
+# It gives nine images per second, and its noise and its few pixels hide more than the Boson+ does.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/thermal-camera.md says where each comes from and what would settle it. Weather, dirt and
+# the temperature of the camera follow Environment, which by default is a dry day with a clean
+# lens.
+#
+# Errors are applied from top to bottom, and the sections in this order. Sources used below:
+#   "datasheet"  Lepton engineering datasheet, revision 200
+#   "FLIR"       the formula for clear air in FLIR's radiometric cameras
+
+sensor: ThermalCamera
+name: Lepton-3-5
+resolution: [160, 120]
+focal_length: 147             # pixels; datasheet, 57 degrees wide
+band: [8 um, 14 um]           # datasheet
+time_constant: 12 ms          # datasheet
+readout_time: 35 ms           # assumed: rows are read one after another at 26 Hz
+range: [-10, 140]             # datasheet, high gain
+bits: 14                      # datasheet
+correction_period: 180 s      # datasheet; the shutter closes this often
+correction_change: 1.5 degC   # datasheet; or when the camera has warmed up by this much
+correction_time: 0.9 s        # datasheet: 23 images at 26 Hz; the image is frozen
+contrast: equalized           # or linear
+plateau: 10 %                 # Boson+ datasheet; at most this share of the image counts for one gray
+linear_share: 20 %            # assumed
+least_span: 4 K               # assumed
+settling: 300 ms              # assumed
+smaller_images: resized       # or cropped
+
+light:
+  errors:
+    - ThermalHaze                                       # FLIR, and ITU-R P.1814 for rain and snow
+    - ThermalRain
+    - ThermalSnow
+    - RollingShutter
+    - ThermalLag
+    - ThermalDirt
+    - ThermalDrops
+    - LensDistortion: {k1: -0.25}                       # datasheet: below 13 %
+    - LensBlur: {center: 0.7, corners: 1.0}             # datasheet, 51 % contrast at 4 pixels; corners assumed
+    - ThermalHalo: {share: 1 %}                         # assumed
+
+pixels:
+  errors:
+    - ThermalGain: {sigma: 0.2 %}                       # assumed
+    - PixelDrift: {after: 15 mK, time: 1 mK/sqrt(s), heat: 15 mK/K}      # assumed
+    - ColumnDrift: {after: 8 mK, time: 0.4 mK/sqrt(s), heat: 6 mK/K}     # assumed
+    - ShadingDrift: {after: 40 mK, time: 4 mK/sqrt(s), heat: 150 mK/K}   # assumed
+    - ThermalNoise: {sigma: 35 mK, spread: 0.1, corners: 0.8}            # datasheet; rest assumed
+    - ThermalLines: {rows: 4 mK, columns: 4 mK}         # assumed
+    - ThermalAccuracy: {offset: {sigma: 1.5 K}, scale: {sigma: 1 %}, heat: {sigma: 0.2 K/K}} # assumed
+    - DeadPixels: {share: 0.3 %}                        # datasheet: below 1 %
+
+image:
+  errors: []
+
+transport:
+  clock_offset: {sigma: 1 ms}                           # assumed, as for the other sensors
+  clock_drift: {sigma: 10 ppm}
+  delay: 40 ms
+  delay_jitter: 2 ms
+  dropout: 0.1 %

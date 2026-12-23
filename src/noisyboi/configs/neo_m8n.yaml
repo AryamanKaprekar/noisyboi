@@ -1,0 +1,82 @@
+# u-blox NEO-M8N: a standard GNSS receiver (GPS and GLONASS), accurate to a few metres.
+# It is the default GNSS receiver because it is common on drones, and because simulators use
+# made-up noise instead of a real model. ArduPilot's simulator imitates a u-blox receiver.
+#
+# Values come from the datasheet unless marked otherwise:
+#   https://www.mouser.lt/datasheet/3/3699/1/NEO_M8_FW3_DataSheet_UBX_15031086.pdf
+#   "flights"  measured on 20 drone flights with an unnamed standard receiver (INSANE dataset)
+#   "still"    measured from 7 days of open-sky recordings in Poland, of another u-blox receiver
+#   "lab"      measured on a newer u-blox MAX-M10S fed with artificial signals
+#   "city"     measured on 39 min of car drives in Hong Kong, with four phones and two u-blox F9P
+#   "tunnel"   measured on one drive through a tunnel there, with the same receivers
+#   "assumed"  not checked, and set a little below the error to expect; docs/gnss.md lists the
+#              data that would settle each one
+#
+# Lists are east, north, up. Errors are applied from top to bottom. Some depend on Environment:
+# sky_mask, reflections, signal_loss, jamming, ionosphere and spoofing. By default the sky is open
+# and calm.
+
+sensor: GNSS
+name: NEO-M8N
+internal_rate: 5 Hz
+
+position:
+  output_rate: 5 Hz
+  errors:
+    - Atmosphere: {sigma: [0.6 m, 1.4 m, 2.9 m], time_constant: [1.6 h, 1.6 h, 4.9 h]}   # still
+    # Vertical values and times are from the flights. The horizontal sigma brings the total to
+    # the datasheet's accuracy: half of all readings within 2.5 m.
+    - Multipath: {sigma: [1.8 m, 1.8 m, 3.7 m], time_constant: 4 min, smoothing: 0.86 s}
+    # Size from the city drives, where phones were 5 m off per horizontal axis in total. Times
+    # measured with two phones on a walk between tall buildings in Nantes.
+    - BuildingReflections: {sigma: [4.5 m, 4.5 m, 6.5 m], time_constant: 16 s, smoothing: 3 s}
+    - SatelliteJumps: {sigma: 0.2 m, interval: 10 min, fade: 60 s}        # flights; fade assumed
+    - TrackingNoise: {sigma: [0.39 m, 0.39 m, 1.1 m], time_constant: 5 min, smoothing: 10 s}   # lab
+    - Bias: {offset: {sigma: 0.3 m}}                    # assumed, from maps and height references
+    - Spoofing
+    - SignalLoss:
+        limit: 50 deg                                   # still
+        recovery: 1 s
+        jamming_limit: 25                               # dB, assumed; no loss up to 13 dB (lab)
+        start_up: 0 s                                   # 26 s if switched on when the data starts
+        settling_error: [3 m, 3 m, 5 m]                 # assumed
+        settling_time: 10 s                             # assumed
+    - OperatingLimits: {speed: 500 m/s, acceleration: 4 g}
+    - Quantization: {step: [8 mm, 11 mm, 1 mm]}         # 1e-7 deg, at 45 deg latitude
+
+velocity:
+  output_rate: 5 Hz
+  errors:
+    - TrackingNoise:                                    # flights; up from receivers on trains
+        sigma: [0.1 m/s, 0.1 m/s, 0.15 m/s]
+        time_constant: 0.45 s
+    - BuildingReflections: {sigma: [0.3 m/s, 0.3 m/s, 0.3 m/s], time_constant: 1 s}   # city; up, time assumed
+    - Spoofing: {rate: true}
+    - SignalLoss: {limit: 50 deg, recovery: 1 s, jamming_limit: 25, start_up: 0 s}
+    - OperatingLimits: {speed: 500 m/s, acceleration: 4 g}
+    # Set this to 0.9 m/s (flights) if your program gets speed and course, as in NMEA or MAVLink.
+    - CourseHold: {below: 0 m/s}
+    - Quantization: {step: 1 mm/s}
+
+# What changes with load("neo_m8n", vehicle="car"). The values above are for a drone.
+vehicles:
+  car:
+    position:
+      # Fitted to 63 hours of car drives and tested on 63 others (Ford highway driving dataset).
+      Multipath: {distance: 2.7 km}
+      BuildingReflections: {time_constant: 25 s}        # city
+      # tunnel: three of six receivers kept going for 3 to 13 s, one stopped at once, two went on for
+      # most of it. On a train an F9P kept going for 4 to 20 s in 15 outages. New positions came
+      # 1 to 5 s after the exit. Vertical error assumed.
+      SignalLoss: {coast: 5 s, recovery: 2 s, settling_error: [7 m, 7 m, 8 m], settling_time: 12 s}
+    velocity:
+      TrackingNoise: {time_constant: 1 s}               # assumed; a tram's receiver: 1 to 2 s
+      BuildingReflections: {time_constant: 3 s}         # city
+      SignalLoss: {coast: 5 s, recovery: 2 s, rate: true}   # tunnel
+
+transport:
+  timestamp_jitter: 0.03 us     # satellite time is this good
+  delay: 120 ms                 # ArduPilot's value for this receiver, from its flight logs
+  delay_jitter: 5 ms            # assumed
+  dropout: 2 %                  # flights
+  burst: 1.1                    # flights

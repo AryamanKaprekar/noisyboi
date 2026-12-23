@@ -1,0 +1,88 @@
+# Hokuyo UTM-30LX: a spinning 2D LiDAR, common on indoor robots.
+#
+# It sees one flat plane, 270 degrees wide. Values come from the datasheet unless marked otherwise:
+# https://sgbotic.com/products/datasheets/sensors/UTM-30LX_spec.pdf
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/lidar.md says where each comes from and which data would settle it. Weather, sunlight, dirt
+# and temperature follow Environment, which by default is a clear, dry night at 25 degC.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "field"    VLP-16 in natural weather, https://pmc.ncbi.nlm.nih.gov/articles/PMC9315550/
+#   "ITU"      ITU-R P.1814-0, light lost in rain and snow, https://www.itu.int/rec/R-REC-P.1814
+#   "fog"      Rasshofer et al. 2011, https://ars.copernicus.org/articles/9/49/2011/
+#   "wet road" Ouster OS1-64 beside a road in artificial rain, see docs/lidar.md
+
+sensor: LiDAR
+name: UTM-30LX
+dimensions: 2                 # one flat plane
+scan: rotating
+rotation_rate: 40 Hz
+clockwise: false              # assumed
+start: -135 deg               # assumed
+pattern:
+  Rings: {elevations: [0 deg], firing_time: 17.361 us, width: 270 deg}   # 1440 steps a turn
+rated_range: 60 m             # the maximum; 30 m is guaranteed
+rated_reflectivity: 90 %      # white paper
+
+echo:
+  errors:
+    - LaserPower: {coefficient: 0.002 1/degC}   # assumed
+    - WetSurfaces: {loss: 30 %, puddles: 20 %}   # loss assumed; puddles: "wet road"
+    - WindowDirt: {patchiness: 0.5}             # assumed
+    # The losses are for ordinary rain and dry snow (ITU). chance and distances for rain, and
+    # distances for snow, are from the field. The chance for snow is assumed.
+    - Rain:
+        {loss: 1.076, loss_power: 0.67, chance: 0.15 %, rate: 50, nearest: 0.5 m, spread: 5.8 m,
+         fall_speed: 6 m/s}
+    - Snow:
+        {loss: 5.55, loss_power: 1.38, chance: 0.2 %, rate: 1, nearest: 0.5 m, spread: 3.5 m,
+         fall_speed: 1 m/s}
+    # backscatter: fog. The rest follows a Hesai XT32 in smoke, see docs/lidar.md.
+    - Fog:
+        {backscatter: 0.046, pulse: 0.9 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - Dust:
+        {backscatter: 0.046, pulse: 0.9 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - SunGlare: {angle: 3 deg, threshold: 0.2, chance: 5 %, reach: 60 m}   # field; chance assumed
+    - Interference: {chance: 0.01 %, reach: 60 m}                         # assumed
+    - Blooming: {leak: 0.05 %, angle: 0.5 deg}                             # assumed
+    - Detection: {spread: 10 %, sunlight: 10 %}                            # assumed
+
+range:
+  errors:
+    - EdgePoints: {beam: 10 mrad, merge: 1 m}                # assumed
+    - SlantError: {beam: 10 mrad, bias: 3 %, noise: 3 %}     # assumed
+    - Bias: {offset: {sigma: 10 mm}}                         # accuracy is 30 mm up to 10 m
+    - LaserDrift: {sigma: 2 mm, period: 10 min}              # assumed
+    - TemperatureBias: {coefficient: {sigma: 0.2 mm/degC}}   # assumed, from a VLP-16
+    - WarmUp: {offset: 5 mm, time_constant: 10 min}          # assumed, from an HDL-32E
+    - StrengthBias: {slope: 2 mm}                            # assumed
+    # Below 10 mm up to 10 m, below 30 mm up to 30 m, and below 30 mm up to 10 m in full sun.
+    - EchoNoise: {sigma: 5 mm, weak: 4 cm, sunlit: 2 cm}
+    - RangeLimits: {nearest: 0.1 m, furthest: 60 m}
+    - Quantization: {step: 1 mm}
+
+angles:
+  errors:
+    - EchoNoise: {sigma: [0.02 deg, 0.002 deg]}   # assumed
+
+intensity:
+  errors:
+    - EchoNoise: {sigma: 0 %, share: 3 %, weak_share: 10 %}   # assumed, from an HDL-32E
+    - Quantization: {step: 1 %}
+
+points:
+  errors:
+    - MotionDistortion                                # needs velocity or turn_rate
+    - Shake
+    - FrameMisalignment: {angles: {sigma: 0.1 deg}}   # assumed, from mounting it by hand
+
+transport:
+  clock_offset: {sigma: 1 ms}   # assumed
+  clock_drift: {sigma: 10 ppm}  # assumed
+  timestamp_jitter: 0.1 ms      # assumed
+  delay: 1 ms                   # assumed
+  delay_jitter: 0.1 ms          # assumed
+  dropout: 0.1 %                # assumed

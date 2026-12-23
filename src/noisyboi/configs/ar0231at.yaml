@@ -1,0 +1,84 @@
+# onsemi AR0231AT, an HDR sensor for cars with a rolling shutter, and a lens of 6 mm at f/2.
+#
+# It takes three exposures for each image, each 16 times shorter than the one before, and merges
+# them to 20 bits. Pass a linear image with lights above 1, or it has nothing to show off.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/camera.md says where each comes from and what would settle it. Light, weather, temperature
+# and dirt follow Environment, which by default is a dry, overcast day with a clean lens.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "datasheet"  that of the AR0231AT
+#   "A2D2"       images of the Audi test car, whose cameras have this sensor with other color
+#                filters, https://www.a2d2.audi (CC BY-ND 4.0)
+
+sensor: Camera
+name: AR0231AT
+resolution: [1928, 1208]      # datasheet
+focal_length: 2000            # pixels; assumed, 6 mm with pixels of 3 um
+sensitivity: 1900 e/lux/s     # datasheet, 34,000 per lux on the sensor; lens assumed
+full_well: 19000 e            # from the best signal-to-noise ratio in the datasheet, 42.8 dB
+exposures: 3                  # datasheet; it can take up to 4
+exposure_ratio: 16            # datasheet; also 4, 8 and 32
+ghost_correction: true        # datasheet, without details
+readout_time: 24 ms           # it can send 40 images per second with three exposures
+shortest_exposure: 5 ms       # of the longest one, so that the shortest lasts a row, 0.02 ms
+longest_exposure: 16 ms       # assumed
+highest_gain: 16              # datasheet, 8 before the digitizer and the rest after it
+target: 0                     # 0 keeps the brightness of your image; 0.18 lets the camera choose
+settling: 200 ms              # assumed
+white_balance: [1.8, 1.6]     # assumed
+color_matrix:                 # assumed
+  - [1.6, -0.4, -0.2]
+  - [-0.3, 1.5, -0.2]
+  - [-0.1, -0.5, 1.6]
+bayer: GRBG
+smaller_images: resized       # or cropped
+curve: srgb
+
+light:
+  errors:
+    - Haze                                              # ITU-R P.1814 for rain and snow
+    - RainStreaks
+    - SnowFlakes
+    - LampFlicker
+    - LedFlicker: {frequency: 100 Hz, spread: 10 %, share: 30 %}    # assumed; needs leds
+    - RollingShutter
+    - MotionBlur
+    - LensDirt
+    - LensDrops
+    - LensDistortion: {k1: -0.05, red: 0.0002, blue: -0.0002}       # assumed
+    - LensBlur: {center: 0.8, corners: 1.5}             # assumed
+    - LensGlare: {halo: 1 %, veil: 1 %}                 # assumed
+    - SunVeil: {strength: 0.15, angle: 15 deg}          # assumed
+    - Vignetting: {corners: 0.7}                        # assumed
+
+electrons:
+  errors:
+    - PixelGain: {sigma: 0.5 %}                         # assumed
+    - DarkCurrent: {rate: 1 e/s, doubling: 7 degC, spread: 0.5}     # assumed
+    - HotPixels: {share: 20 ppm, rate: 100 e/s}         # assumed
+    - ShotNoise
+    - ReadNoise: {sigma: 1.5 e, later: 4.5 e, spread: 0.3}          # assumed; fits > 120 dB
+    - RowNoise: {sigma: 0.1 e, later: 0.3 e}            # assumed
+    - PixelOffset: {pixels: 0.3 e, columns: 0.05 e}     # assumed
+    - Digitizer: {bits: 12, black: 4 %}                 # datasheet; black assumed
+    - DefectCorrection: {threshold: 30 e}               # assumed
+
+color:
+  errors:
+    - ShadingCorrection: {corners: 0.7, share: 0.5}     # assumed
+    - WhiteBalance: {error: {sigma: 3 %}}               # assumed
+    - Denoise: {strength: 0.2, color: 0.9}              # A2D2
+    - ToneMap: {knee: 0.6, local: 0.5, radius: 2 %}     # assumed
+
+image:
+  errors:
+    - Sharpen: {amount: 1, radius: 1.5}                 # A2D2; more would fit it even better
+
+transport:
+  clock_offset: {sigma: 1 ms}                           # assumed, as for the other sensors
+  clock_drift: {sigma: 10 ppm}
+  delay: 30 ms
+  delay_jitter: 2 ms
+  dropout: 0.1 %

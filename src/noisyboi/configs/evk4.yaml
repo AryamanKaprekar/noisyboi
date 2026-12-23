@@ -1,0 +1,65 @@
+# Prophesee EVK4 HD: an event camera with the Sony IMX636 sensor, for cars and larger drones.
+#
+# The best checked of the three: its values were fitted to car, drone and robot recordings.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/event-camera.md says where each comes from and what would settle it. Light, weather,
+# temperature and dirt follow Environment, which by default is a dry, overcast day with a clean
+# lens.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "brief"  https://prophesee.ai/wp-content/uploads/2024/05/IMX636-Product-Brief-2024-v3.0.pdf
+#   "M3ED"   recordings with two of these cameras, https://registry.opendata.aws/m3ed (CC BY-SA 4.0)
+#   "DTU"    lab tests, https://www.preprints.org/manuscript/202608.1052 (CC BY 4.0)
+#   "N2P"    Noise2Params, https://arxiv.org/abs/2605.16317
+# "lux" is always light on the sensor itself, behind the lens.
+
+sensor: EventCamera
+name: EVK4
+resolution: [1280, 720]       # brief
+focal_length: 1033            # pixels; M3ED, about 5 mm
+f_number: 2                   # assumed; depends on your lens
+brighter: 25 %                # maker's nominal value; others measured 11 to 28 %, and it can be set
+darker: 20 %                  # about the same step on a logarithmic scale
+row_time: 0.1 us              # M3ED
+event_time: 0.011 us          # M3ED; the USB cable limits it to about 75 to 180 million events/s
+longest_row: 2.9 us           # M3ED
+packet_time: 1 ms             # assumed
+smaller_images: resized       # or cropped
+internal_rate: 1 kHz          # the light is worked out this often between your images, or more
+
+light:
+  errors:
+    - Haze                                              # ITU-R P.1814 for rain and snow
+    - LensDirt
+    - LensDrops
+    - LensDistortion: {k1: -0.05, k2: 0.09}             # M3ED
+    - LensBlur: {center: 0.5, corners: 0.8}             # assumed
+    - LensGlare: {halo: 0.5 %, veil: 0.5 %}             # assumed
+    - SunVeil: {strength: 0.1, angle: 15 deg}           # assumed
+    - Vignetting: {corners: 0.7}                        # assumed
+    - FallingDrops
+    - LampFlicker
+
+pixels:
+  errors:
+    - ThresholdSpread: {brighter: 0.02, darker: 0.02}   # DTU: 0.02 to 0.025
+    - PixelSpeed: {per_lux: 100 Hz/lux, highest: 5 kHz, spread: 0.1}    # fitted to M3ED; spread assumed
+    - DarkLight: {light: 0.01 lux}                      # assumed; the brief gives a limit of 0.08 lux
+    - LightNoise: {electrons: 180000 e/lux/s, excess: 1, floor: 0.025}  # fitted to M3ED
+    - Leak: {rate: 0.0003 Hz}                           # M3ED: hardly any
+    - DeadTime: {time: 80 us, spread: 0.1}              # N2P: 79 us; spread assumed
+    - BusyPixels: {share: 5 ppm, rate: 10 Hz}           # assumed
+    - SilentPixels: {share: 5 ppm}                      # assumed
+
+events:
+  errors:
+    - EventJitter: {delay: 20 us, sigma: 5 us}          # assumed; the brief allows 100 us in all
+    - LostEvents: {share: 0 %}                          # none is known
+
+transport:
+  clock_offset: {sigma: 1 ms}                           # assumed, as for the other sensors
+  clock_drift: {sigma: 10 ppm}
+  delay: 1 ms
+  delay_jitter: 0.2 ms
+  dropout: 0.1 %

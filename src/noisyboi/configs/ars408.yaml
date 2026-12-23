@@ -1,0 +1,96 @@
+# Continental ARS408-21: a common radar for cars, and the one in the nuScenes dataset.
+#
+# It measures distance, direction and speed, but no height. Values come from the datasheet unless
+# marked otherwise: https://engineering-solutions.aumovio.com, "ARS 408-21".
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/radar.md says where each comes from and which data would settle it. Weather, water on the
+# cover, other radars and temperature follow Environment, which by default is clear and dry at 25
+# degC.
+#
+# The errors under echo are applied first, from top to bottom. The radar then merges the echoes into
+# detections, and the other sections change these. Reports used below:
+#   "Darmstadt"  weather at 77 GHz, https://tuprints.ulb.tu-darmstadt.de, table 1.1
+#   "Delft"      wet covers, https://repository.tudelft.nl/record/uuid:3923b9fb-669d-4aae-8535-42baba0ba1a1
+#   "manual"     Continental, ARS 404-21 / 408-21 technical documentation 1.91, section 9
+#   "crowd"      up to 30 radars at once, https://arxiv.org/abs/2605.19081
+
+sensor: Radar
+name: ARS408
+dimensions: 3                 # distance, direction and speed
+scan: fixed
+frequency: 76.5 GHz
+rated_range: 250 m
+rated_rcs: 10 dBsm            # assumed
+threshold: 12 dB              # assumed
+reach: 250 m
+view: 60 deg
+beam_height: 20 deg
+range_resolution: 0.39 m
+azimuth_resolution: 3.2 deg
+speed_resolution: 0.43 km/h
+# A second beam looks further ahead.
+far_from: 70 m
+far_angle: 9 deg
+far_range_resolution: 1.79 m
+far_azimuth_resolution: 1.6 deg
+angle_contrast: 20 dB         # assumed
+max_detections: 250           # "manual", like the next one
+keep: nearest
+lowest_rcs: -15 dBsm          # assumed: about the weakest pedestrian on record
+
+echo:
+  errors:
+    - MirrorGhosts: {loss: 3 dB}                   # assumed
+    - DoubleBounce: {vehicle_rcs: 10 dBsm}         # assumed
+    - Underbody: {loss: 20 dB, extra: 1 m}         # assumed
+    - GroundBounce: {mirrored: 0.3}                # assumed; needs the height
+    - Antenna:
+        {angles: [0 deg, 9 deg, 45 deg, 60 deg], loss: [0 dB, 16 dB, 16 dB, 28 dB], height: 20 deg}
+    - PowerDrift: {coefficient: 0.02 dB/degC}      # assumed
+    - WetCover: {thickness: [0 mm, 0.085 mm, 0.51 mm], loss: [0 dB, 5 dB, 16 dB]}   # Delft
+    # Losses are from Darmstadt. The echo is set to half of its value.
+    - RainEcho: {loss: 1.13, loss_power: 0.717, echo: 1.4e-5, echo_power: 1.5, leak: 0.1 %}
+    - SnowEcho: {loss: 0.3, loss_power: 1, echo: 1.4e-6, echo_power: 1, leak: 0.1 %}
+    - FogLoss: {loss: 1}                           # Darmstadt
+    - RadarInterference: {rise: 5 %, ghosts: 0.02, speeds: [-50 m/s, 50 m/s]}   # crowd; ghosts assumed
+    - RoadClutter: {count: 2, reach: 60 m, rcs: -5 dBsm}   # assumed
+    - FalseAlarms: {count: 0.5, speeds: [-50 m/s, 50 m/s]}                      # assumed
+
+range:
+  errors:
+    - Bias: {offset: {sigma: 3 cm}}                      # assumed
+    - TemperatureBias: {coefficient: {sigma: 0.2 mm/degC}}   # assumed
+    - EchoNoise: {sigma: 3 cm, weak: 10 cm}              # assumed
+    - RangeLimits: {nearest: 0.2 m, furthest: 250 m}
+
+angles:
+  errors:
+    - CoverBend: {sigma: [0.1 deg, 0 deg]}               # assumed
+    - AngleNoise: {angles: [0 deg, 45 deg, 60 deg], sigma: [0.1 deg, 0.33 deg, 1.6 deg], weak: 0.3 deg}
+
+speed:
+  errors:
+    - Bias: {offset: {sigma: 1 cm/s}}                    # assumed
+    - EchoNoise: {sigma: 1.5 cm/s, weak: 5 cm/s}         # assumed
+    - SpeedFolding: {lowest: -111 m/s, span: 25 m/s, chance: 0.2 %}   # assumed
+    - Quantization: {step: 0.25 m/s}
+
+rcs:
+  errors:
+    - Bias: {offset: {sigma: 1 dB}}                      # assumed
+    - EchoNoise: {sigma: 0.5 dB}                         # assumed
+    - Quantization: {step: 0.5 dB}
+
+points:
+  errors:
+    - FrameMisalignment: {angles: {sigma: 0.2 deg}}      # assumed, from mounting it by hand
+    - Quantization: {step: 0.2 m}
+
+transport:
+  clock_offset: {sigma: 1 ms}   # assumed
+  clock_drift: {sigma: 10 ppm}  # assumed
+  timestamp_jitter: 0.1 ms      # assumed
+  delay: 50 ms                  # assumed; most of the time that one measurement takes
+  delay_jitter: 2 ms            # assumed
+  dropout: 0.1 %                # assumed; loses a whole scan

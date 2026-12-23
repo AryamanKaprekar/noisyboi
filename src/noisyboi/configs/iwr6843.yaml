@@ -1,0 +1,103 @@
+# Texas Instruments IWR6843: a small cheap radar on one chip, common on drones and robots.
+#
+# Its values depend on the program that runs on it. The steps, speeds and noise here are those of real
+# ones watching a moving platform ("gantry", see docs/radar.md). Its resolution in angle, and what goes
+# wrong while it moves, are those of the similar AWR1843 in the ColoRadar dataset ("ColoRadar",
+# https://arxiv.org/abs/2103.04510), which was carried by hand.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/radar.md says where each comes from and which data would settle it. Weather, water on the
+# cover, other radars and temperature follow Environment, which by default is clear and dry at 25
+# degC.
+#
+# The errors under echo are applied first, from top to bottom. The radar then merges the echoes into
+# detections, and the other sections change these. Reports used below:
+#   "SDK"        Texas Instruments, mmWave SDK user guide 3.6, clutterRemoval and cfarCfg
+#   "Darmstadt"  weather at 77 GHz, https://tuprints.ulb.tu-darmstadt.de, table 1.1
+#   "Delft"      wet covers, https://repository.tudelft.nl/record/uuid:3923b9fb-669d-4aae-8535-42baba0ba1a1
+
+sensor: Radar
+name: IWR6843
+dimensions: 4                 # distance, direction, height and speed
+scan: fixed
+frequency: 60 GHz
+rated_range: 20 m             # gantry, for a person of 0 dBsm
+rated_rcs: 10 dBsm            # assumed
+threshold: 12 dB              # assumed
+reach: 8 m                    # gantry; a program for more range has coarser steps
+view: 60 deg                  # assumed
+beam_height: 60 deg           # assumed
+range_resolution: 6.33 cm     # gantry
+azimuth_resolution: 11.3 deg  # ColoRadar
+elevation_resolution: 45 deg  # ColoRadar
+speed_resolution: 0.07 m/s    # gantry
+angle_contrast: 12 dB         # assumed
+# Its program can also report every cell that an echo fills, and remove what stands still ("SDK").
+# In flight that would hide the ground whenever the drone hovers, so both are off here.
+merge_neighbours: true        # assumed
+sees_still: true              # assumed
+
+echo:
+  errors:
+    - MirrorGhosts: {loss: 3 dB}                   # assumed
+    - GroundBounce: {mirrored: 0.3}                # assumed; needs the height
+    - Antenna: {angles: [0 deg, 60 deg], loss: [0 dB, 12 dB], height: 60 deg}   # assumed
+    - PowerDrift: {coefficient: 0.02 dB/degC}      # assumed
+    - WetCover: {thickness: [0 mm, 0.085 mm, 0.51 mm], loss: [0 dB, 5 dB, 16 dB]}   # Delft
+    # Losses are from Darmstadt. The echo is set to half of its value.
+    - RainEcho: {loss: 1.13, loss_power: 0.717, echo: 1.4e-5, echo_power: 1.5, leak: 0.1 %}
+    - SnowEcho: {loss: 0.3, loss_power: 1, echo: 1.4e-6, echo_power: 1, leak: 0.1 %}
+    - FogLoss: {loss: 1}                           # Darmstadt
+    - RadarInterference: {rise: 5 %, ghosts: 0.02, speeds: [-4.4 m/s, 4.4 m/s]}   # assumed
+    - RoadClutter: {count: 0.5, reach: 8 m}       # assumed
+    - FalseAlarms: {count: 8, speeds: [-4.4 m/s, 4.4 m/s]}                        # ColoRadar
+
+range:
+  errors:
+    - Bias: {offset: {sigma: 1 cm}}                      # assumed
+    - TemperatureBias: {coefficient: {sigma: 0.2 mm/degC}}   # assumed
+    - EchoNoise: {sigma: 1 cm, weak: 3 cm}               # gantry
+    - RangeLimits: {nearest: 0.2 m, furthest: 8 m}       # nearest is assumed
+    - Quantization: {step: 6.33 cm}                      # gantry
+
+angles:
+  errors:
+    - CoverBend: {sigma: [0.3 deg, 0.3 deg]}             # assumed
+    - AngleNoise:                                        # sideways as on the gantry, rest ColoRadar
+        {angles: [0 deg, 60 deg], sigma: [0.3 deg, 0.6 deg], weak: 0.5 deg,
+         elevation: 5 deg, weak_elevation: 6 deg,
+         stray: 30 %, stray_size: 50 deg, edge: 75 deg}  # directions that are plainly wrong
+    - Quantization: {step: 0.01 rad}                     # gantry
+
+speed:
+  errors:
+    - EchoNoise: {sigma: 1 cm/s, weak: 2 cm/s}           # assumed
+    - SpeedFolding: {lowest: -4.46 m/s, span: 8.91 m/s}   # gantry
+    - Quantization: {step: 6.96 cm/s}                    # gantry
+
+rcs:
+  errors:
+    - Bias: {offset: {sigma: 1 dB}}                      # assumed
+    - EchoNoise: {sigma: 0.5 dB}                         # assumed
+
+points:
+  errors:
+    - FrameMisalignment: {angles: {sigma: 0.5 deg}}      # assumed, from mounting it by hand
+
+# For a radar that stands still and watches what moves: load("iwr6843", vehicle="fixed").
+vehicles:
+  fixed:
+    merge_neighbours: false   # gantry
+    sees_still: false         # gantry
+    echo:
+      FalseAlarms: {count: 0.5}                          # assumed
+    angles:
+      AngleNoise: {elevation: 0.5 deg, weak_elevation: 0.8 deg, stray: 0 %}   # gantry
+
+transport:
+  clock_offset: {sigma: 1 ms}   # assumed
+  clock_drift: {sigma: 10 ppm}  # assumed
+  timestamp_jitter: 0.1 ms      # assumed
+  delay: 20 ms                  # assumed; most of the time that one measurement takes
+  delay_jitter: 2 ms            # assumed
+  dropout: 0.1 %                # assumed; loses a whole scan

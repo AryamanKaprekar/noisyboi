@@ -1,0 +1,96 @@
+# Aeva Aeries I: a 4D LiDAR, which also measures how fast each point moves away or closer.
+#
+# It uses continuous light (FMCW) instead of pulses, so sunlight and other LiDARs don't disturb it.
+# Its range is as given in https://arxiv.org/abs/2209.03304. Its noise is measured on the next model.
+# Little else is published, so the rest is assumed from other sensors.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/lidar.md says where each comes from and which data would settle it. Weather, sunlight, dirt
+# and temperature follow Environment, which by default is a clear, dry night at 25 degC.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "field"    VLP-16 in natural weather, https://pmc.ncbi.nlm.nih.gov/articles/PMC9315550/
+#   "ITU"      ITU-R P.1814-0, light lost in rain and snow, https://www.itu.int/rec/R-REC-P.1814
+#   "fog"      Rasshofer et al. 2011, https://ars.copernicus.org/articles/9/49/2011/
+#   "Aeries II" the next model on a parked car, see docs/lidar.md
+#   "wet road" Ouster OS1-64 beside a road in artificial rain, see docs/lidar.md
+
+sensor: LiDAR
+name: Aeries-I
+dimensions: 4
+fourth_dimension: speed
+scan: multibeam               # steers its beams without spinning
+# The angles covered and the 10 scans per second are published; the rest of the grid is assumed.
+pattern:
+  Grid:
+    {rows: 64, columns: 600, height: 30 deg, width: 120 deg, frame_time: 100 ms, scan_time: 100 ms}
+rated_range: 300 m
+rated_reflectivity: 50 %      # assumed
+
+echo:
+  errors:
+    - LaserPower: {coefficient: 0.002 1/degC}   # assumed
+    - WetSurfaces: {loss: 30 %, puddles: 20 %}   # loss assumed; puddles: "wet road"
+    - WindowDirt: {patchiness: 0.5}             # assumed
+    # The losses are for ordinary rain and dry snow (ITU). chance and distances for rain, and
+    # distances for snow, are from the field. The chance for snow is assumed.
+    - Rain:
+        {loss: 1.076, loss_power: 0.67, chance: 0.15 %, rate: 50, nearest: 0.5 m, spread: 5.8 m,
+         fall_speed: 6 m/s}
+    - Snow:
+        {loss: 5.55, loss_power: 1.38, chance: 0.2 %, rate: 1, nearest: 0.5 m, spread: 3.5 m,
+         fall_speed: 1 m/s}
+    # backscatter: fog. The rest follows a Hesai XT32 in smoke, see docs/lidar.md.
+    - Fog:
+        {backscatter: 0.046, pulse: 0.3 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - Dust:
+        {backscatter: 0.046, pulse: 0.3 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - Blooming: {leak: 0.05 %, angle: 0.5 deg}   # assumed
+    - Detection: {spread: 10 %}                  # assumed
+
+range:
+  errors:
+    - EdgePoints: {beam: 1 mrad, merge: 0.5 m}               # assumed
+    - SlantError: {beam: 1 mrad, bias: 5 %, noise: 5 %}      # assumed
+    - Bias: {offset: {sigma: 1 cm}}                          # assumed
+    - LaserOffset: {sigma: 5 mm}                             # assumed; one value for each row
+    - LaserDrift: {sigma: 3 mm, period: 10 min}              # assumed
+    - TemperatureBias: {coefficient: {sigma: 0.2 mm/degC}}   # assumed
+    - WarmUp: {offset: 5 mm, time_constant: 10 min}          # assumed
+    - EchoNoise: {sigma: 1.8 cm, weak: 15 cm}                # Aeries II
+    - RangeLimits: {nearest: 1 m, furthest: 300 m}           # nearest is assumed
+    - Quantization: {step: 2 mm}                             # assumed
+
+angles:
+  errors:
+    - LaserOffset: {sigma: [0.03 deg, 0.03 deg]}   # assumed
+    - EchoNoise: {sigma: [0.01 deg, 0.01 deg]}     # assumed
+
+speed:
+  errors:
+    - Bias: {offset: {sigma: 2 cm/s}}               # assumed; Aeries II: -3 cm/s
+    - LaserOffset: {sigma: 2 cm/s}                  # Aeries II; one value for each row
+    - EchoNoise: {sigma: 3.5 cm/s, weak: 20 cm/s}   # Aeries II
+    - Saturation: {limit: 100 m/s}                  # assumed
+    - Quantization: {step: 0.39 cm/s}               # Aeries II
+
+intensity:
+  errors:
+    - EchoNoise: {sigma: 0 %, share: 3 %, weak_share: 10 %}   # assumed, from an HDL-32E
+    - Quantization: {step: 1 %}
+
+points:
+  errors:
+    - MotionDistortion                                # needs velocity or turn_rate
+    - Shake
+    - FrameMisalignment: {angles: {sigma: 0.1 deg}}   # assumed, from mounting it by hand
+
+transport:
+  clock_offset: {sigma: 1 ms}   # assumed
+  clock_drift: {sigma: 10 ppm}  # assumed
+  timestamp_jitter: 1 us        # assumed
+  delay: 5 ms                   # assumed
+  delay_jitter: 0.5 ms          # assumed
+  dropout: 0.1 %                # assumed; loses a whole scan

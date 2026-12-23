@@ -1,0 +1,61 @@
+# Prophesee GENX320: a tiny event camera for small drones, robots and wearables, also sold for the
+# Raspberry Pi 5.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/event-camera.md says where each comes from and what would settle it. Light, weather,
+# temperature and dirt follow Environment, which by default is a dry, overcast day with a clean
+# lens.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "brief"    https://www.prophesee.ai/wp-content/uploads/2026/07/GENX320-Product-Brief-2026-CN1.pdf
+#   "gestures" indoor recordings with one, https://doi.org/10.5281/zenodo.25204306 (CC BY 4.0)
+# "lux" is always light on the sensor itself, behind the lens.
+
+sensor: EventCamera
+name: GENX320
+resolution: [320, 320]        # brief
+focal_length: 280             # pixels; assumed, 1.8 mm with pixels of 6.3 um (brief)
+f_number: 2                   # assumed; depends on your lens
+brighter: 25 %                # maker's nominal value, and it can be set
+darker: 20 %                  # about the same step on a logarithmic scale
+readout_rate: 1.0e+7 Hz       # brief, over MIPI; 1 million over the slower CPI
+longest_wait: 10 ms           # assumed
+packet_time: 1 ms             # assumed
+smaller_images: resized       # or cropped
+internal_rate: 1 kHz          # the light is worked out this often between your images, or more
+
+light:
+  errors:
+    - Haze                                              # ITU-R P.1814 for rain and snow
+    - LensDirt
+    - LensDrops
+    - LensDistortion: {k1: -0.05, k2: 0.01}             # assumed
+    - LensBlur: {center: 0.4, corners: 0.7}             # assumed
+    - LensGlare: {halo: 1 %, veil: 1 %}                 # assumed
+    - SunVeil: {strength: 0.15, angle: 15 deg}          # assumed
+    - Vignetting: {corners: 0.6}                        # assumed
+    - FallingDrops
+    - LampFlicker
+
+pixels:
+  errors:
+    - ThresholdSpread: {brighter: 0.02, darker: 0.02}   # assumed, as for the IMX636
+    - PixelSpeed: {per_lux: 100 Hz/lux, highest: 5 kHz, spread: 0.1}    # assumed, as for the IMX636
+    - DarkLight: {light: 0.01 lux}                      # assumed; the brief gives a limit of 0.05 lux
+    - LightNoise: {electrons: 200000 e/lux/s, excess: 1, floor: 0.025}  # fitted to gestures
+    - Leak: {rate: 0.0003 Hz}                           # assumed, as for the IMX636
+    - DeadTime: {time: 100 us, spread: 0.1}             # assumed; gestures: below 170 us
+    - BusyPixels: {share: 0.3 %, rate: 10 Hz}           # gestures: 0.4 to 0.5 %, at 9 to 23 Hz
+    - SilentPixels: {share: 5 ppm}                      # assumed
+
+events:
+  errors:
+    - EventJitter: {delay: 20 us, sigma: 10 us}         # assumed
+    - LostEvents: {share: 0 %}                          # none is known
+
+transport:
+  clock_offset: {sigma: 1 ms}                           # assumed, as for the other sensors
+  clock_drift: {sigma: 10 ppm}
+  delay: 1 ms
+  delay_jitter: 0.2 ms
+  dropout: 0.1 %

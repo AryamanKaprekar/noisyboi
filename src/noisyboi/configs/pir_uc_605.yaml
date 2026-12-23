@@ -1,0 +1,64 @@
+# InfraTec PIR uc 605: an industrial thermal camera of 640 x 480 pixels that measures temperatures.
+#
+# The only one here whose noise was measured on a real one. It is noisier than the Boson+.
+#
+# "measured" is from recordings of a small wind turbine blade in front of a warm plate, published
+# by Rackwitz et al. (CC BY 4.0), https://doi.org/10.5281/zenodo.20486757. "assumed" marks values
+# that are not checked and set a little below the error to expect. docs/thermal-camera.md has more on both.
+# Weather, dirt and the temperature of the camera follow Environment, which by default is a dry
+# day with a clean lens.
+#
+# Errors are applied from top to bottom, and the sections in this order. Sources used below:
+#   "datasheet"  PIR uc 605 data sheet of InfraTec
+#   "FLIR"       the formula for clear air in FLIR's radiometric cameras
+
+sensor: ThermalCamera
+name: PIR-uc-605
+resolution: [640, 480]
+focal_length: 1176            # pixels; datasheet, the 20 mm lens with pixels of 17 um
+band: [8 um, 14 um]           # datasheet
+time_constant: 12.5 ms        # measured
+readout_time: 30 ms           # assumed: rows are read one after another at 25 Hz
+range: [-20, 400]             # datasheet
+bits: 16                      # assumed
+correction_period: 300 s      # assumed; the shutter closes this often
+correction_change: 1 degC     # assumed; or when the camera has warmed up by this much
+correction_time: 0.5 s        # assumed; the image is frozen
+contrast: linear              # assumed
+least_span: 4 K               # assumed
+settling: 200 ms              # assumed
+smaller_images: resized       # or cropped
+
+light:
+  errors:
+    - ThermalHaze                                       # FLIR, and ITU-R P.1814 for rain and snow
+    - ThermalRain
+    - ThermalSnow
+    - RollingShutter
+    - ThermalLag
+    - ThermalDirt
+    - ThermalDrops
+    - LensDistortion: {k1: -0.02}                       # assumed; depends on the lens
+    - LensBlur: {center: 0.5, corners: 0.8}             # assumed
+    - ThermalHalo: {share: 1 %}                         # assumed
+
+pixels:
+  errors:
+    - ThermalGain: {sigma: 0.1 %}                       # assumed
+    - PixelDrift: {after: 41 mK, fixed: 14 mK, time: 1.3 mK/sqrt(s), heat: 10 mK/K} # measured; heat assumed
+    - ColumnDrift: {after: 4.5 mK, time: 0.3 mK/sqrt(s), heat: 4 mK/K}   # measured; heat assumed
+    - ShadingDrift: {after: 20 mK, time: 2 mK/sqrt(s), heat: 100 mK/K}   # assumed
+    - ThermalNoise: {sigma: 63 mK, spread: 0.08, corners: 0.92, kept: 0.6, memory: 110 ms} # measured
+    - ThermalLines: {rows: 3.5 mK, columns: 7 mK, image: 9 mK}           # measured
+    - ThermalAccuracy: {offset: {sigma: 1.5 K}, scale: {sigma: 1 %}, heat: {sigma: 0.2 K/K}} # assumed
+    - DeadPixels: {share: 0.3 %}                        # assumed
+
+image:
+  errors: []
+
+transport:
+  clock_offset: {sigma: 1 ms}                           # assumed, as for the other sensors
+  clock_drift: {sigma: 10 ppm}
+  delay: 40 ms
+  delay_jitter: 2 ms
+  dropout: 0.1 %

@@ -1,0 +1,79 @@
+# Raspberry Pi Camera Module 2: a tiny Sony IMX219 with a rolling shutter.
+#
+# It is on many small robots. Its small pixels make it noisier than the other two.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/camera.md says where each comes from and what would settle it. Light, weather, temperature
+# and dirt follow Environment, which by default is a dry, overcast day with a clean lens.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "tuning"    Raspberry Pi's own file for this camera in libcamera, imx219.json
+#   "driver"    the Linux driver imx219.c: 18.9 us for each of 2,464 rows
+
+sensor: Camera
+name: IMX219
+resolution: [3280, 2464]
+focal_length: 2714            # pixels; 3.04 mm, with pixels of 1.12 um
+sensitivity: 170 e/lux/s      # tuning, if its test patch was 20 % gray
+full_well: 4500 e             # tuning
+readout_time: 46.6 ms         # driver
+shortest_exposure: 60 us
+longest_exposure: 33 ms       # assumed
+highest_gain: 10.66           # driver
+target: 0                     # 0 keeps the brightness of your image; 0.18 lets the camera choose
+settling: 300 ms              # assumed
+white_balance: [1.75, 1.43]   # tuning, daylight
+color_matrix:                 # tuning, 5716 K
+  - [1.804, -0.737, -0.067]
+  - [-0.361, 1.833, -0.472]
+  - [-0.084, -0.564, 1.648]
+bayer: RGGB
+smaller_images: resized       # or cropped
+curve: srgb
+
+light:
+  errors:
+    - Haze                                              # ITU-R P.1814 for rain and snow
+    - RainStreaks
+    - SnowFlakes
+    - LampFlicker
+    - LedFlicker: {frequency: 100 Hz, spread: 10 %, share: 30 %}    # assumed; needs leds
+    - RollingShutter
+    - MotionBlur
+    - LensDirt
+    - LensDrops
+    - LensDistortion: {k1: 0.05, k2: -0.1, red: 0.0002, blue: -0.0002}     # assumed
+    - LensBlur: {center: 0.8, corners: 1.5}             # assumed
+    - LensGlare: {halo: 1 %, veil: 1 %}                 # assumed
+    - SunVeil: {strength: 0.15, angle: 15 deg}          # assumed
+    - Vignetting: {corners: 0.36}                       # tuning
+
+electrons:
+  errors:
+    - PixelGain: {sigma: 0.8 %}                         # assumed
+    - DarkCurrent: {rate: 1 e/s, doubling: 7 degC, spread: 0.5}     # assumed
+    - HotPixels: {share: 50 ppm, rate: 100 e/s}         # assumed
+    - ShotNoise
+    - ReadNoise: {sigma: 1.8 e, later: 2.5 e, spread: 0.3}         # assumed, near the IMX477
+    - RowNoise: {sigma: 0.1 e, later: 0.2 e}            # assumed
+    - PixelOffset: {pixels: 0.3 e, columns: 0.05 e}     # assumed
+    - Digitizer: {bits: 10, black: 6.25 %}              # tuning
+    - DefectCorrection: {threshold: 30 e}               # assumed
+
+color:
+  errors:
+    - ShadingCorrection: {corners: 0.36, share: 0.7}    # tuning
+    - WhiteBalance: {error: {sigma: 3 %}}               # assumed
+    - Denoise: {strength: 0.4, color: 0.7}              # assumed
+
+image:
+  errors:
+    - Sharpen: {amount: 0.3, radius: 1}                 # assumed
+    - Compression: {quality: 93}                        # assumed; the default of Pi's programs
+
+transport:
+  clock_offset: {sigma: 1 ms}                           # assumed, as for the other sensors
+  clock_drift: {sigma: 10 ppm}
+  delay: 30 ms
+  delay_jitter: 2 ms
+  dropout: 0.1 %

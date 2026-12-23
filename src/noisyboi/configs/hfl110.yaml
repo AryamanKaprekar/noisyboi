@@ -1,0 +1,86 @@
+# Continental HFL110: a 3D flash LiDAR for cars, with 4096 beams at once and no moving parts.
+#
+# Little is published about it: only the shape, the frame rate (25 Hz) and the range. Everything
+# else is assumed from other sensors, so treat it as a typical flash LiDAR. Sources:
+# https://www.oemoffhighway.com/electronics/sensors/product/21103773/
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/lidar.md says where each comes from and which data would settle it. Weather, sunlight, dirt
+# and temperature follow Environment, which by default is a clear, dry night at 25 degC.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "field"    VLP-16 in natural weather, https://pmc.ncbi.nlm.nih.gov/articles/PMC9315550/
+#   "ITU"      ITU-R P.1814-0, light lost in rain and snow, https://www.itu.int/rec/R-REC-P.1814
+#   "fog"      Rasshofer et al. 2011, https://ars.copernicus.org/articles/9/49/2011/
+#   "wet road" Ouster OS1-64 beside a road in artificial rain, see docs/lidar.md
+
+sensor: LiDAR
+name: HFL110
+dimensions: 3
+scan: multibeam               # all beams at once, so motion doesn't distort a scan
+pattern:
+  Grid: {rows: 32, columns: 128, height: 30 deg, width: 120 deg, frame_time: 40 ms}
+rated_range: 50 m
+rated_reflectivity: 50 %      # assumed
+
+echo:
+  errors:
+    - LaserPower: {coefficient: 0.002 1/degC}   # assumed
+    - WetSurfaces: {loss: 30 %, puddles: 20 %}   # loss assumed; puddles: "wet road"
+    - WindowDirt: {patchiness: 0.5}             # assumed
+    # The losses are for ordinary rain and dry snow (ITU). chance and distances for rain, and
+    # distances for snow, are from the field. The chance for snow is assumed.
+    - Rain:
+        {loss: 1.076, loss_power: 0.67, chance: 0.15 %, rate: 50, nearest: 0.5 m, spread: 5.8 m,
+         fall_speed: 6 m/s}
+    - Snow:
+        {loss: 5.55, loss_power: 1.38, chance: 0.2 %, rate: 1, nearest: 0.5 m, spread: 3.5 m,
+         fall_speed: 1 m/s}
+    # backscatter: fog. The rest follows a Hesai XT32 in smoke, see docs/lidar.md.
+    - Fog:
+        {backscatter: 0.046, pulse: 0.9 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - Dust:
+        {backscatter: 0.046, pulse: 0.9 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - SunGlare: {angle: 3 deg, threshold: 0.2, chance: 5 %, reach: 50 m}   # field; chance assumed
+    - Interference: {chance: 0.01 %, reach: 50 m}                         # assumed
+    - Blooming: {leak: 0.05 %, angle: 2 deg}                               # assumed, two pixels
+    - Detection: {spread: 10 %, sunlight: 20 %}                            # assumed
+
+range:
+  errors:
+    - EdgePoints: {beam: 16 mrad, merge: 1 m}                # 120 degrees over 128 pixels; assumed
+    - SlantError: {beam: 16 mrad, bias: 2 %, noise: 2 %}     # assumed
+    - Bias: {offset: {sigma: 1 cm}}                          # assumed
+    - LaserOffset: {sigma: 5 mm}                             # assumed; one value for each row
+    - LaserDrift: {sigma: 3 mm, period: 10 min}              # assumed
+    - TemperatureBias: {coefficient: {sigma: 0.2 mm/degC}}   # assumed
+    - WarmUp: {offset: 5 mm, time_constant: 10 min}          # assumed
+    - StrengthBias: {slope: 5 mm}                            # assumed
+    - EchoNoise: {sigma: 1 cm, weak: 4 cm, sunlit: 1 cm}     # assumed
+    - RangeLimits: {nearest: 0.5 m, furthest: 50 m}          # nearest is assumed
+    - Quantization: {step: 1 cm}                             # assumed
+
+angles:
+  errors:
+    - LaserOffset: {sigma: [0.03 deg, 0.03 deg]}   # assumed: errors of the lens
+
+intensity:
+  errors:
+    - EchoNoise: {sigma: 0 %, share: 3 %, weak_share: 10 %}   # assumed, from an HDL-32E
+    - Quantization: {step: 1 %}
+
+points:
+  errors:
+    - MotionDistortion                                # needs velocity or turn_rate
+    - Shake
+    - FrameMisalignment: {angles: {sigma: 0.1 deg}}   # assumed, from mounting it by hand
+
+transport:
+  clock_offset: {sigma: 1 ms}   # assumed
+  clock_drift: {sigma: 10 ppm}  # assumed
+  timestamp_jitter: 0.02 ms     # assumed
+  delay: 5 ms                   # assumed
+  delay_jitter: 0.5 ms          # assumed
+  dropout: 0.1 %                # assumed; loses a whole scan

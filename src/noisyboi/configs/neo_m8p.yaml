@@ -1,0 +1,83 @@
+# u-blox NEO-M8P: a centimetre-level RTK receiver, which needs a base station nearby.
+#
+#   "measured"   from two of these on one drone, a fixed 1.19 m apart, over 20 flights with a base
+#                station close by (INSANE dataset). Errors that both share do not show up.
+#   "drives"     published test of this receiver on a car, 18 drives of 20 minutes (MnDOT 2018-10)
+#   "Tokyo"      published tests of the newer u-blox F9P on a car in Tokyo
+#   "UrbanNav"   raw signals of an F9P on two car drives in Tokyo, solved with RTKLIB (docs/gnss.md)
+#   "train"      measured on 12 train runs with two u-blox F9P
+#   "datasheet"  https://content.u-blox.com/sites/default/files/NEO-M8P_DataSheet_UBX-15016656.pdf
+#   "assumed"    not checked, and set a little below the error to expect; docs/gnss.md lists the
+#                data that would settle each one
+#
+# Lists are east, north, up. Some errors depend on Environment: base_distance (1 km by default),
+# correction_age, sky_mask, reflections, signal_loss, jamming and spoofing.
+
+sensor: GNSS
+name: NEO-M8P
+internal_rate: 8 Hz
+
+position:
+  output_rate: 8 Hz
+  errors:
+    - BaseDistance: {sigma: [0.8 ppm, 0.8 ppm, 1.5 ppm], time_constant: 10 min}   # datasheet; up and time assumed
+    - Multipath: {sigma: [2 mm, 2 mm, 4 mm], time_constant: 2 min}         # assumed
+    - TrackingNoise: {sigma: [2.8 mm, 2.8 mm, 4.5 mm], time_constant: 3 s}   # measured; up assumed
+    # measured on the 19 desert flights; up and time constant assumed. In a city it is off by metres
+    # when it has no fix, which is a quarter to half of the time (Tokyo).
+    - RtkFloat:
+        sigma: [4.5 cm, 4.5 cm, 7 cm]
+        time_constant: 30 s
+        share: 8 %
+        duration: 16 s
+        city_sigma: [2.2 m, 2.2 m, 3 m]
+        city_share: 25 %
+    # Sizes and lengths from the train. The share is assumed; in a city it is 1 % (Tokyo).
+    - FalseFix: {sigma: [1 m, 1 m, 3 m], share: 0.1 %, duration: 13 s, city_share: 1 %}
+    # assumed: without corrections it is an ordinary receiver, a little better than the NEO-M8N
+    - LostCorrections: {sigma: [1.5 m, 1.8 m, 3.7 m], time_constant: 4 min, limit: 60 s}
+    # assumed: a surveyed base station. One that finds its own position can be 0.5 m off or more.
+    - Bias: {offset: {sigma: 1 cm}}
+    - Spoofing
+    - SignalLoss:
+        limit: 40 deg                                   # assumed
+        recovery: 1 s                                   # then metres off until RTK is back
+        jamming_limit: 15                               # dB, assumed
+        start_up: 0 s                                   # 60 s if switched on when the data starts
+        settling_error: [3 m, 3 m, 5 m]                 # assumed, as for the NEO-M8N
+        settling_time: 15 s                             # to 6 cm in the datasheet's 60 s
+    - OperatingLimits: {speed: 500 m/s, acceleration: 4 g}   # datasheet
+    - Quantization: {step: [8 mm, 11 mm, 1 mm]}         # 1e-7 deg, at 45 deg latitude
+
+velocity:
+  output_rate: 8 Hz
+  errors:
+    - TrackingNoise: {sigma: [16 mm/s, 16 mm/s, 40 mm/s], time_constant: 0.05 s}         # measured
+    - BuildingReflections: {sigma: [0.3 m/s, 0.3 m/s, 0.3 m/s], time_constant: 1 s}      # as for the NEO-M8N
+    - Spoofing: {rate: true}
+    - SignalLoss: {limit: 40 deg, recovery: 1 s, jamming_limit: 15, start_up: 0 s}
+    - OperatingLimits: {speed: 500 m/s, acceleration: 4 g}
+    - Quantization: {step: 1 mm/s}
+
+# What changes with load("neo_m8p", vehicle="car"). The values above are for a drone.
+vehicles:
+  car:
+    position:
+      # drives: no fixed solution 75 % of the time on rural roads, 36 s until it was back, and 0.7 m
+      # off per horizontal axis meanwhile. Set lower, as newer receivers do better. Up from the train,
+      # and how slowly it changes from UrbanNav.
+      RtkFloat:
+        {sigma: [0.5 m, 0.5 m, 1 m], share: 50 %, duration: 30 s, time_constant: 100 s}
+      FalseFix: {share: 0.3 %}                          # train, with a well placed antenna
+      # as for the NEO-M8N, from a drive through a tunnel
+      SignalLoss: {coast: 5 s, recovery: 2 s, settling_error: [7 m, 7 m, 8 m], settling_time: 12 s}
+    velocity:
+      BuildingReflections: {time_constant: 3 s}         # as for the NEO-M8N
+      SignalLoss: {coast: 5 s, recovery: 2 s, rate: true}
+
+transport:
+  timestamp_jitter: 0.03 us     # assumed, as for the NEO-M8N
+  delay: 120 ms                 # as for the NEO-M8N
+  delay_jitter: 5 ms            # assumed
+  dropout: 2 %                  # as for the NEO-M8N
+  burst: 1.1

@@ -1,0 +1,80 @@
+# Raspberry Pi High Quality Camera: a Sony IMX477 with a rolling shutter and the 6 mm lens.
+#
+# The camera for drones and robots to start with, as its noise has been measured.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/camera.md says where each comes from and what would settle it. Light, weather, temperature
+# and dirt follow Environment, which by default is a dry, overcast day with a clean lens.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "measured"  one camera, https://www.strollswithmydog.com/pi-hq-cam-sensor-performance/
+#   "tuning"    Raspberry Pi's own file for this camera in libcamera, imx477.json
+
+sensor: Camera
+name: IMX477
+resolution: [4056, 3040]
+focal_length: 3871            # pixels; 6 mm, with pixels of 1.55 um
+sensitivity: 1000 e/lux/s     # assumed, for the lens at f/1.8; tuning gives about 350 at f/3
+full_well: 8180 e             # measured; tuning gives 8,560
+readout_time: 80 ms           # assumed; it can send 10 full images per second
+shortest_exposure: 60 us
+longest_exposure: 33 ms       # assumed
+highest_gain: 16              # measured
+target: 0                     # 0 keeps the brightness of your image; 0.18 lets the camera choose
+settling: 300 ms              # assumed
+white_balance: [3.2, 1.5]     # tuning, daylight; under lamps of 2900 K about [2.0, 2.5], which makes
+                              # blue noisier
+color_matrix:                 # tuning, 5920 K
+  - [1.987, -0.847, -0.140]
+  - [-0.266, 1.706, -0.440]
+  - [-0.095, -0.473, 1.568]
+bayer: RGGB
+smaller_images: resized       # or cropped
+curve: srgb
+
+light:
+  errors:
+    - Haze                                              # ITU-R P.1814 for rain and snow
+    - RainStreaks
+    - SnowFlakes
+    - LampFlicker
+    - LedFlicker: {frequency: 100 Hz, spread: 10 %, share: 30 %}    # assumed; needs leds
+    - RollingShutter
+    - MotionBlur
+    - LensDirt
+    - LensDrops
+    - LensDistortion: {k1: -0.05, red: 0.0002, blue: -0.0002}       # assumed
+    - LensBlur: {center: 0.8, corners: 1.5}             # assumed
+    - LensGlare: {halo: 1 %, veil: 1 %}                 # assumed
+    - SunVeil: {strength: 0.15, angle: 15 deg}          # assumed
+    - Vignetting: {corners: 0.63}                       # tuning
+
+electrons:
+  errors:
+    - PixelGain: {sigma: 0.5 %}                         # assumed
+    - DarkCurrent: {rate: 1 e/s, doubling: 7 degC, spread: 0.5}     # assumed
+    - HotPixels: {share: 20 ppm, rate: 100 e/s}         # assumed
+    - ShotNoise
+    - ReadNoise: {sigma: 1.49 e, later: 2.68 e, spread: 0.3}        # measured; spread assumed
+    - RowNoise: {sigma: 0.1 e, later: 0.2 e}            # assumed; no bands were seen
+    - PixelOffset: {pixels: 0.3 e, columns: 0.05 e}     # assumed
+    - Digitizer: {bits: 12, black: 6.25 %}              # measured
+    - DefectCorrection: {threshold: 30 e}               # assumed
+
+color:
+  errors:
+    - ShadingCorrection: {corners: 0.63, share: 0.5}    # tuning
+    - WhiteBalance: {error: {sigma: 3 %}}               # assumed
+    - Denoise: {strength: 0.4, color: 0.7}              # assumed
+
+image:
+  errors:
+    - Sharpen: {amount: 0.3, radius: 1}                 # assumed
+    - Compression: {quality: 93}                        # assumed; the default of Pi's programs
+
+transport:
+  clock_offset: {sigma: 1 ms}                           # assumed, as for the other sensors
+  clock_drift: {sigma: 10 ppm}
+  delay: 30 ms
+  delay_jitter: 2 ms
+  dropout: 0.1 %

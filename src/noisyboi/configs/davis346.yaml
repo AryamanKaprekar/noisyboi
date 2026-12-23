@@ -1,0 +1,71 @@
+# iniVation DAVIS346: a small event camera that much research uses, such as the MVSEC recordings.
+#
+# It is noisier, slower and far less sensitive than the other two. For its ordinary images, which
+# it takes with the same pixels, use a Camera.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/event-camera.md says where each comes from and what would settle it. Light, weather,
+# temperature and dirt follow Environment, which by default is a dry, overcast day with a clean
+# lens.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "maker"   https://inivation.com/wp-content/uploads/2025/06/Product-Specifications-1.pdf
+#   "MVSEC"   recordings from a car and an indoor drone, https://daniilidis-group.github.io/mvsec
+#             (CC BY-SA 4.0)
+#   "v2e"     values for the car drives of MVSEC, https://arxiv.org/abs/2006.07722
+#   "Seville" recordings from a drone, https://doi.org/10.5281/zenodo.3929689 (CC BY 4.0)
+# "lux" is always light on the sensor itself, behind the lens.
+
+sensor: EventCamera
+name: DAVIS346
+resolution: [346, 260]        # maker
+focal_length: 225             # pixels; assumed, about 4 mm with pixels of 18.5 um
+f_number: 2                   # assumed; depends on your lens
+brighter: 120 %               # MVSEC and Seville drones, which were set less sensitive than the car
+darker: 55 %                  # below; can be set, down to 14 and 22 % (maker)
+readout_rate: 1.2e+7 Hz       # maker
+longest_wait: 10 ms           # assumed
+packet_time: 1 ms             # assumed
+smaller_images: resized       # or cropped
+internal_rate: 1 kHz          # the light is worked out this often between your images, or more
+
+light:
+  errors:
+    - Haze                                              # ITU-R P.1814 for rain and snow
+    - LensDirt
+    - LensDrops
+    - LensDistortion: {k1: -0.05, k2: 0.01}             # assumed
+    - LensBlur: {center: 0.3, corners: 0.5}             # assumed
+    - LensGlare: {halo: 0.5 %, veil: 0.5 %}             # assumed
+    - SunVeil: {strength: 0.1, angle: 15 deg}           # assumed
+    - Vignetting: {corners: 0.7}                        # assumed
+    - FallingDrops
+    - LampFlicker
+
+pixels:
+  errors:
+    - ThresholdSpread: {brighter: 0.03, darker: 0.03}   # v2e
+    - PixelSpeed: {per_lux: 60 Hz/lux, highest: 500 Hz, spread: 0.1}    # assumed; v2e: 10 Hz by night, 200 by day
+    - DarkLight: {light: 0.02 lux}                      # assumed
+    - LightNoise: {electrons: 60000 e/lux/s, excess: 1, floor: 0.05}    # MVSEC, standing still at night
+    - Leak: {rate: 0.01 Hz}                             # MVSEC and Seville; v2e has up to 0.5
+    - DeadTime: {time: 500 us, spread: 0.1}             # assumed; can be set
+    - BusyPixels: {share: 700 ppm, rate: 10 Hz}         # MVSEC: 700 to 2000 ppm
+    - SilentPixels: {share: 20 ppm}                     # assumed
+
+events:
+  errors:
+    - EventJitter: {delay: 50 us, sigma: 20 us}         # assumed
+    - LostEvents: {share: 0 %}                          # none is known
+
+vehicles:
+  car:
+    brighter: 90 %            # MVSEC car by day and by night; v2e: 108 and 35 %
+    darker: 30 %
+
+transport:
+  clock_offset: {sigma: 1 ms}                           # assumed, as for the other sensors
+  clock_drift: {sigma: 10 ppm}
+  delay: 1 ms
+  delay_jitter: 0.2 ms
+  dropout: 0.1 %

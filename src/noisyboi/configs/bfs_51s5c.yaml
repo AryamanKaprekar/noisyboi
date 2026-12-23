@@ -1,0 +1,76 @@
+# Teledyne FLIR Blackfly S BFS-U3-51S5C: an industrial camera with a global shutter (Sony IMX250).
+#
+# The default camera for cars: the Boreas test car carries one, and its maker publishes the noise.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/camera.md says where each comes from and what would settle it. Light, weather, temperature
+# and dirt follow Environment, which by default is a dry, overcast day with a clean lens.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "EMVA"    the maker's test, https://softwareservices.flir.com/BFS-U3-51S5/latest/EMVA/EMVA.html
+#   "Boreas"  the calibration and images of the test car, https://www.boreas.utias.utoronto.ca
+#   "Pregius" two sensors of the same family, https://pmc.ncbi.nlm.nih.gov/articles/PMC9783237
+
+sensor: Camera
+name: BFS-51S5C
+resolution: [2448, 2048]
+focal_length: 1437            # pixels; Boreas, about 5 mm
+sensitivity: 900 e/lux/s      # assumed: 3.45 um pixels of 56 % (EMVA) behind a lens at f/2.8
+full_well: 11071 e            # EMVA
+readout_time: 0 s             # global shutter: all rows at once
+shortest_exposure: 20 us
+longest_exposure: 10 ms       # assumed; longer ones blur while driving
+highest_gain: 40              # assumed; the camera goes up to 48 dB, or 250
+target: 0                     # 0 keeps the brightness of your image; 0.18 lets the camera choose
+settling: 200 ms              # assumed
+white_balance: [1.6, 1.5]     # assumed; EMVA gives how much each color sees, but not of daylight
+color_matrix: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]        # none; the noise in Boreas shows no sign of one
+bayer: RGGB
+smaller_images: resized       # or cropped
+curve: srgb                   # or linear, which looks darker; Boreas seems to use it
+
+light:
+  errors:
+    - Haze                                              # ITU-R P.1814 for rain and snow
+    - RainStreaks
+    - SnowFlakes
+    - LampFlicker
+    - LedFlicker: {frequency: 100 Hz, spread: 10 %, share: 30 %}    # assumed; needs leds
+    - RollingShutter                                    # does nothing here
+    - MotionBlur
+    - LensDirt
+    - LensDrops
+    - LensDistortion: {k1: 0.0144, k2: -0.0148, red: 0.0001, blue: -0.0001}   # Boreas; colors assumed
+    - LensBlur: {center: 0.5, corners: 0.8}             # assumed
+    - LensGlare: {halo: 0.5 %, veil: 0.5 %}             # assumed
+    - SunVeil: {strength: 0.1, angle: 15 deg}           # assumed
+    - Vignetting: {corners: 0.7}                        # assumed
+
+electrons:
+  errors:
+    - PixelGain: {sigma: 0.5 %}                         # assumed
+    - DarkCurrent: {rate: 2 e/s, doubling: 7 degC, spread: 0.5}     # assumed
+    - HotPixels: {share: 20 ppm, rate: 200 e/s}         # assumed
+    - ShotNoise
+    - ReadNoise: {sigma: 2.45 e, spread: 0.3}           # EMVA; spread assumed
+    - RowNoise: {sigma: 0.2 e}                          # assumed
+    - PixelOffset: {pixels: 0.5 e, columns: 0.1 e}      # assumed, below Pregius
+    - Digitizer: {bits: 12, black: 1 %}                 # EMVA; black assumed
+    - DefectCorrection: {threshold: 30 e}               # assumed
+
+color:
+  errors:
+    - WhiteBalance: {error: {sigma: 2 %}}               # assumed
+
+image:
+  errors: []
+  # Add this if your program gets JPEG or video:
+  # - Compression: {quality: 90}
+  # The published images of Boreas went through about 82, with a black level of 4 % instead of 1 %.
+
+transport:
+  clock_offset: {sigma: 1 ms}                           # assumed, as for the other sensors
+  clock_drift: {sigma: 10 ppm}
+  delay: 15 ms
+  delay_jitter: 1 ms
+  dropout: 0.1 %

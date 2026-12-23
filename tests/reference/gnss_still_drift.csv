@@ -1,0 +1,15 @@
+# How far the position of a still, standard-accuracy GNSS receiver drifts in a given time.
+# Calculated from the "LOW-COST campaign" recordings (five u-blox F9P receivers in Wroclaw, 7 days,
+# 25 April to 1 May 2026), https://doi.org/10.5281/zenodo.24302262, CC BY 4.0. Positions were solved
+# from GPS and GLONASS L1 pseudoranges with RTKLIB and NOAA's broadcast orbits.
+# Time apart in s, RMS change in m: east, north, up
+1890,0.561,1.022,1.688
+2700,0.625,1.238,1.901
+3810,0.691,1.506,2.151
+5400,0.765,1.830,2.440
+7620,0.867,2.148,2.678
+10800,0.954,2.296,2.835
+15270,0.990,1.879,3.051
+21600,0.912,1.481,3.410
+30540,0.860,2.381,4.120
+43200,0.904,1.681,4.200

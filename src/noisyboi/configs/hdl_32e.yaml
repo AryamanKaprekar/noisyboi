@@ -1,0 +1,107 @@
+# Velodyne HDL-32E: a spinning 3D LiDAR with 32 lasers, common on test cars.
+#
+# It is the default LiDAR because CARLA's default has the same shape (32 lasers from +10 to -30
+# degrees, 10 turns per second), and Gazebo has a ready-made model of it. Values come from the
+# datasheet and the manual unless marked otherwise.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/lidar.md says where each comes from and which data would settle it. Weather, sunlight, dirt
+# and temperature follow Environment, which by default is a clear, dry night at 25 degC.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "stability" HDL-32E, each laser, https://isprs-annals.copernicus.org/articles/II-5-W2/61/2013/
+#   "warm-up"  HDL-32E over 30 minutes, https://www.mdpi.com/2072-4292/14/17/4220/html
+#   "field"    VLP-16 in natural weather, https://pmc.ncbi.nlm.nih.gov/articles/PMC9315550/
+#   "ITU"      ITU-R P.1814-0, light lost in rain and snow, https://www.itu.int/rec/R-REC-P.1814
+#   "fog"      Rasshofer et al. 2011, https://ars.copernicus.org/articles/9/49/2011/
+#   "still car" four HDL-32E on a parked car, see docs/lidar.md
+#   "wet road" Ouster OS1-64 beside a road in artificial rain, see docs/lidar.md
+
+sensor: LiDAR
+name: HDL-32E
+dimensions: 3                 # 2, 3 or 4 (3D, with the speed or intensity of each point)
+scan: rotating                # or multibeam, for one that doesn't spin
+rotation_rate: 10 Hz          # 5 to 20 Hz
+clockwise: true               # assumed; seen from above
+start: 180 deg                # assumed; each scan starts and ends behind the sensor
+# The order of the lasers is that of the ROS driver, https://github.com/ros-drivers/velodyne
+pattern:
+  Rings:
+    elevations:
+      [-30.67 deg, -9.33 deg, -29.34 deg, -8 deg, -28 deg, -6.66 deg, -26.67 deg, -5.33 deg,
+       -25.34 deg, -4 deg, -24 deg, -2.66 deg, -22.67 deg, -1.33 deg, -21.34 deg, 0 deg,
+       -20 deg, 1.34 deg, -18.67 deg, 2.67 deg, -17.34 deg, 4 deg, -16 deg, 5.34 deg,
+       -14.67 deg, 6.67 deg, -13.34 deg, 8 deg, -12 deg, 9.34 deg, -10.67 deg, 10.67 deg]
+    firing_time: 46.08 us
+    laser_time: 1.152 us
+rated_range: 100 m
+rated_reflectivity: 20 %      # assumed; the datasheet only says "up to 100 m"
+packet_time: 552.96 us
+returns: 1                    # or 2, its dual return mode
+return_gap: 1 m
+
+echo:
+  errors:
+    - SplitBeams: {beam: 3 mrad, merge: 1 m}     # only with returns: 2
+    - LaserPower: {coefficient: 0.002 1/degC}   # assumed
+    - WetSurfaces: {loss: 30 %, puddles: 20 %}   # loss assumed; puddles: "wet road"
+    - WindowDirt: {patchiness: 0.5}             # assumed
+    # The losses are for ordinary rain and dry snow (ITU). chance and distances for rain, and
+    # distances for snow, are from the field. The chance for snow is assumed.
+    - Rain:
+        {loss: 1.076, loss_power: 0.67, chance: 0.15 %, rate: 50, nearest: 0.5 m, spread: 5.8 m,
+         fall_speed: 6 m/s}
+    - Snow:
+        {loss: 5.55, loss_power: 1.38, chance: 0.5 %, rate: 1, nearest: 0.5 m, spread: 3.5 m,
+         fall_speed: 1 m/s}
+    # backscatter: fog. The rest follows a Hesai XT32 in smoke, see docs/lidar.md.
+    - Fog:
+        {backscatter: 0.046, pulse: 0.9 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - Dust:
+        {backscatter: 0.046, pulse: 0.9 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - SunGlare: {angle: 3 deg, threshold: 0.2, chance: 5 %, reach: 100 m}   # field; chance assumed
+    - Interference: {chance: 0.01 %, reach: 100 m}                         # assumed
+    - Blooming: {leak: 0.05 %, angle: 0.3 deg}                              # assumed
+    - Detection: {spread: 10 %, sunlight: 10 %}                             # assumed
+
+range:
+  errors:
+    - EdgePoints: {beam: 3 mrad, merge: 1 m}
+    - SlantError: {beam: 1.2 mrad, bias: 5 %, noise: 5 %}    # shares assumed
+    - Bias: {offset: {sigma: 5 mm}}                          # assumed; typical accuracy is 2 cm
+    - LaserOffset: {sigma: 4 mm}                             # stability: up to 8 to 15 mm
+    - LaserDrift: {sigma: 3 mm, period: 10 min}              # assumed; stability: up to 50 mm
+    - TemperatureBias: {coefficient: {sigma: 0.2 mm/degC}}   # assumed; a VLP-16 stays under 15 mm
+    - WarmUp: {offset: 14 mm, time_constant: 10 min}         # warm-up; only if switched on at t = 0
+    - StrengthBias: {slope: 2 mm}                            # assumed
+    # sigma and weak: still car. In sun the total grows by about 5 % (warm-up).
+    - EchoNoise: {sigma: 4 mm, weak: 1.8 cm, sunlit: 1.3 mm}
+    - RangeLimits: {nearest: 0.5 m, furthest: 100 m}   # nearest: still car
+    - Quantization: {step: 2 mm}
+
+angles:
+  errors:
+    - LaserOffset: {sigma: [0.04 deg, 0.02 deg]}   # stability: up to 0.14 deg; up assumed
+    - EchoNoise: {sigma: [0.006 deg, 0.002 deg]}   # still car; up assumed
+    - Quantization: {step: 0.01 deg}
+
+intensity:
+  errors:
+    - EchoNoise: {sigma: 0 %, share: 3 %, weak_share: 10 %}   # still car
+    - Quantization: {step: 1 %}
+
+points:
+  errors:
+    - MotionDistortion                                # needs velocity or turn_rate
+    - Shake
+    - FrameMisalignment: {angles: {sigma: 0.1 deg}}   # assumed, from mounting it by hand
+
+transport:
+  clock_offset: {sigma: 1 ms}   # assumed; near zero with a GPS clock attached
+  clock_drift: {sigma: 10 ppm}  # assumed
+  timestamp_jitter: 1 us        # assumed
+  delay: 1 ms                   # assumed
+  delay_jitter: 0.1 ms          # assumed
+  dropout: 0.1 %                # assumed

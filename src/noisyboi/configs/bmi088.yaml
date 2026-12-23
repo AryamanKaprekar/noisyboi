@@ -1,0 +1,73 @@
+# Bosch BMI088: gyroscope and accelerometer, common on drones and robots.
+#
+# Typical values from the datasheet, with tolerances treated as one sigma:
+#   https://cdn.sparkfun.com/assets/c/c/e/4/7/BMI088_Datasheet.pdf
+#   "assumed"  not in the datasheet. It is an estimate from the source named beside it, set a
+#              little low on purpose. docs/imu.md lists the recordings that would replace each one.
+
+sensor: IMU
+name: BMI088
+internal_rate: 2 kHz
+
+gyro:
+  errors:
+    - AngularVibration
+    - FrameMisalignment: {angles: {sigma: 0.4 deg}}     # assumed, from the accelerometer below
+    - ScaleFactor: {error: {sigma: 1 %}}
+    - ScaleAsymmetry: {error: {sigma: 0.05 %}}          # assumed, from an LSM6DSO16IS
+    - CrossAxis: {leakage: {sigma: 1 %}}
+    - Nonlinearity: {error: {sigma: 0.05 %}, full_scale: 2000 deg/s}
+    - TemperatureScale: {coefficient: {sigma: 0.03 %/degC}}
+    - Bias: {offset: {sigma: 1 deg/s}}
+    - TemperatureBias: {coefficient: {sigma: 0.015 deg/s/degC}}
+    - TemperatureCurve: {coefficient: {sigma: 0.00005 deg/s/degC/degC}}  # assumed, from a BMI160
+    - ThermalHysteresis: {size: {sigma: 1 deg/h}}       # assumed, from a BMI160
+    - WarmUp: {offset: {sigma: 0.03 deg/s}, time_constant: 15 min}  # assumed, 2 degC of heating
+    - GSensitivity: {coefficient: {sigma: 0.1 deg/s/g}}
+    - SupplyBias: {coefficient: {sigma: 0.1 deg/s/V}}
+    - SupplyScale: {coefficient: {sigma: 0.4 %/V}}
+    - VibrationRectification: {coefficient: {sigma: 0.001 deg/s/g/g}}  # assumed, from two other IMUs
+    - WhiteNoise: {density: 0.014 deg/s/sqrt(Hz)}
+    - BiasInstability: {coefficient: 5 deg/h}           # assumed, from a BMI160
+    - RandomWalk: {coefficient: 0.08 deg/h/s/sqrt(Hz)}  # assumed, from a BMI160
+    - Ramp: {slope: {sigma: 0.1 deg/h/h}}               # assumed, from a BMI160
+    - Saturation: {limit: 2000 deg/s}
+    - Bandwidth: {cutoff: 64 Hz}
+    - Quantization: {step: 0.0610352 deg/s}             # 16.384 steps per deg/s
+
+accel:
+  errors:
+    - Vibration
+    - SizeEffect: {positions: {sigma: 0.001 m}}         # assumed, from chip sizes
+    - FrameMisalignment: {angles: {sigma: 0.5 deg}}
+    - ScaleFactor: {error: {sigma: 0.5 %}}              # assumed, from the BMI160 datasheet
+    - ScaleAsymmetry: {error: {sigma: 0.05 %}}          # assumed, from an LSM6DSO16IS gyro
+    - CrossAxis: {leakage: {sigma: 0.5 %}}
+    - Nonlinearity: {error: {sigma: 0.5 %}, full_scale: 6 g}
+    - TemperatureScale: {coefficient: {sigma: 0.002 %/degC}}
+    - Bias: {offset: {sigma: 20 mg}}
+    - TemperatureBias: {coefficient: {sigma: 0.2 mg/degC}}
+    - TemperatureCurve: {coefficient: {sigma: 1.3 ug/degC/degC}}  # assumed, from a BMI160
+    - ThermalHysteresis: {size: {sigma: 25 ug}}         # assumed, from a BMI160
+    - WarmUp: {offset: {sigma: 0.4 mg}, time_constant: 15 min}  # assumed, 2 degC of heating
+    - SupplyBias: {coefficient: {sigma: 2 mg/V}}        # assumed, from the ADIS16448 datasheet
+    - SupplyScale: {coefficient: {sigma: 0.01 %/V}}     # assumed, from the BMI160 datasheet
+    - VibrationRectification: {coefficient: {sigma: 0.5 mg/g/g}}  # assumed, from two other IMUs
+    - WhiteNoise: {density: [160 ug/sqrt(Hz), 160 ug/sqrt(Hz), 190 ug/sqrt(Hz)]}
+    - BiasInstability: {coefficient: 40 ug}             # assumed, from a BMI160
+    - RandomWalk: {coefficient: 1.5 ug/s/sqrt(Hz)}      # assumed, from a BMI160
+    - Ramp: {slope: {sigma: 5 ug/h}}                    # assumed, from a BMI160
+    - Saturation: {limit: 6 g}
+    - Bandwidth: {cutoff: 80 Hz}
+    - Quantization: {step: 0.183150 mg}                 # 5460 steps per g
+
+# The path from the sensor to your program. It depends on your computer, so measure your own if you
+# can. Every value is assumed. The recordings were a PX4 flight controller and a Raspberry Pi.
+transport:
+  clock_offset: {sigma: 1 ms}       # a guess
+  clock_drift: {sigma: 10 ppm}      # quartz clocks are usually sold as within 20 ppm
+  timestamp_jitter: 0.02 ms         # about 0.005 ms on the PX4 and 0.14 ms on the Raspberry Pi
+  delay: 1 ms                       # a guess; the filter's own delay comes on top
+  delay_jitter: 0.1 ms              # a guess
+  dropout: 0.1 %                    # the PX4 lost 0.35 %, the Raspberry Pi 6 %, two others none
+  burst: 1                          # mean number lost in a row; both lost single packets

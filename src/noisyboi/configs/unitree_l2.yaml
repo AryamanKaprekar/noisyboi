@@ -1,0 +1,98 @@
+# Unitree L2: a small 4D LiDAR for robots, where the fourth dimension is intensity, not speed.
+#
+# One laser on a fast mirror draws arcs over the top while the unit slowly turns. Every turn draws
+# them in new places, so the cloud is a loose fan at first and fills in over a few seconds. Mount
+# it upside down to see the ground. Values come from the manual and the website:
+#   https://oss-global-cdn.unitree.com/static/Unitree 4D LiDAR L2 User Manual.pdf
+#   https://www.unitree.com/L2
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/lidar.md says where each comes from and which data would settle it. Weather, sunlight, dirt
+# and temperature follow Environment, which by default is a clear, dry night at 25 degC.
+#
+# Errors are applied from top to bottom, and the sections in this order. Reports used below:
+#   "field"    VLP-16 in natural weather, https://pmc.ncbi.nlm.nih.gov/articles/PMC9315550/
+#   "ITU"      ITU-R P.1814-0, light lost in rain and snow, https://www.itu.int/rec/R-REC-P.1814
+#   "fog"      Rasshofer et al. 2011, https://ars.copernicus.org/articles/9/49/2011/
+#   "wet road" Ouster OS1-64 beside a road in artificial rain, see docs/lidar.md
+
+sensor: LiDAR
+name: Unitree-L2
+dimensions: 4
+fourth_dimension: intensity
+scan: rotating
+rotation_rate: 5.55 Hz
+clockwise: false              # recordings
+start: 90 deg                 # assumed
+# 300 points in each arc, or 64,800 a second. The shape of the arcs is as in Unitree's software,
+# https://github.com/unitreerobotics/unilidar_sdk2, and checked with Unitree's recordings. To turn
+# off the part below the horizon ("negative angle mode"),
+# use an arc of 180 deg and a step of 0.6 deg.
+pattern:
+  Mirror: {mirror_rate: 216 Hz, arc: 192 deg, step: 0.64 deg}
+rated_range: 15 m
+rated_reflectivity: 10 %
+packet_time: 4.63 ms          # one arc
+
+echo:
+  errors:
+    - LaserPower: {coefficient: 0.002 1/degC}   # assumed
+    - WetSurfaces: {loss: 30 %, puddles: 20 %}   # loss assumed; puddles: "wet road"
+    - WindowDirt: {patchiness: 0.5}             # assumed
+    # The losses are for ordinary rain and dry snow (ITU). chance and distances for rain, and
+    # distances for snow, are from the field. The chance for snow is assumed.
+    - Rain:
+        {loss: 1.076, loss_power: 0.67, chance: 0.15 %, rate: 50, nearest: 0.5 m, spread: 5.8 m,
+         fall_speed: 6 m/s}
+    - Snow:
+        {loss: 5.55, loss_power: 1.38, chance: 0.2 %, rate: 1, nearest: 0.5 m, spread: 3.5 m,
+         fall_speed: 1 m/s}
+    # backscatter: fog. The rest follows a Hesai XT32 in smoke, see docs/lidar.md.
+    - Fog:
+        {backscatter: 0.046, pulse: 0.9 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - Dust:
+        {backscatter: 0.046, pulse: 0.9 m, sees_from: 0.5 m, sees_fully: 10 m,
+         kept: 2 %, patchiness: 1}
+    - SunGlare: {angle: 3 deg, threshold: 0.2, chance: 2 %, reach: 30 m}   # field; chance assumed
+    - Interference: {chance: 0.01 %, reach: 30 m}                         # assumed
+    - Blooming: {leak: 0.05 %, angle: 0.5 deg}                              # assumed
+    - Detection: {spread: 10 %, sunlight: 10 %}                             # assumed
+
+range:
+  errors:
+    - EdgePoints: {beam: 5 mrad, merge: 0.5 m}               # assumed
+    - SlantError: {beam: 5 mrad, bias: 3 %, noise: 3 %}      # assumed
+    - Bias: {offset: {sigma: 5 mm}}                          # assumed; accuracy is 2 cm
+    - LaserDrift: {sigma: 2 mm, period: 10 min}              # assumed
+    - TemperatureBias: {coefficient: {sigma: 0.2 mm/degC}}   # assumed, from a VLP-16
+    - WarmUp: {offset: 5 mm, time_constant: 10 min}          # assumed, from an HDL-32E
+    - StrengthBias: {slope: 2 mm}                            # assumed
+    # sigma: a Unitree L1 facing a wall, see docs/lidar.md. The rest is assumed, from a VLP-16.
+    - EchoNoise: {sigma: 8 mm, weak: 2 cm, sunlit: 2 mm}
+    - RangeLimits: {nearest: 0.05 m, furthest: 30 m}
+    - Quantization: {step: 4.5 mm}
+
+angles:
+  errors:
+    - Bias: {offset: {sigma: [0.05 deg, 0.05 deg]}}          # assumed
+    - EchoNoise: {sigma: [0.02 deg, 0.02 deg]}               # assumed
+
+intensity:
+  errors:
+    - EchoNoise: {sigma: 0 %, share: 3 %, weak_share: 10 %}   # assumed, from an HDL-32E
+    - Quantization: {step: 0.4 %}                            # 256 levels
+
+points:
+  errors:
+    - MotionDistortion                                       # needs velocity or turn_rate
+    - Shake
+    - FrameMisalignment: {angles: {sigma: 0.1 deg}}          # assumed, from mounting it by hand
+
+transport:
+  clock_offset: {sigma: 1 ms}   # assumed
+  clock_drift: {sigma: 10 ppm}  # assumed
+  timestamp_jitter: 0.01 ms     # assumed
+  delay: 1 ms                   # assumed
+  delay_jitter: 0.1 ms          # assumed
+  dropout: 0.1 %                # assumed

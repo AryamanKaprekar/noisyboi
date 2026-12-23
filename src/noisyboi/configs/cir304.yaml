@@ -1,0 +1,85 @@
+# Navtech CIR304-H: a spinning radar, which sees all around but measures no speed or height.
+#
+# It is the radar of the Boreas dataset ("Boreas", https://arxiv.org/abs/2203.10168), and a close
+# relative is in Oxford Radar RobotCar. The real one gives an image. This model gives the
+# detections that one takes out of it.
+#
+# "assumed" marks values that are not checked and set a little below the error to expect.
+# docs/radar.md says where each comes from and which data would settle it. Weather, water on the
+# cover, other radars and temperature follow Environment, which by default is clear and dry at 25
+# degC.
+#
+# The errors under echo are applied first, from top to bottom. The radar then merges the echoes into
+# detections, and the other sections change these. Reports used below:
+#   "Darmstadt"  weather at 77 GHz, https://tuprints.ulb.tu-darmstadt.de, table 1.1
+#   "Delft"      wet covers, https://repository.tudelft.nl/record/uuid:3923b9fb-669d-4aae-8535-42baba0ba1a1
+#   "Burnett"    effect of speed, https://arxiv.org/abs/2011.03512
+
+sensor: Radar
+name: CIR304
+dimensions: 2                 # distance and direction
+scan: rotating
+rotation_rate: 4 Hz           # Boreas
+clockwise: true
+start: 180 deg                # assumed
+frequency: 76.5 GHz
+rated_range: 250 m            # assumed
+rated_rcs: 10 dBsm            # assumed
+threshold: 12 dB              # assumed
+reach: 200 m                  # Boreas
+view: 180 deg
+beam_height: 10 deg           # assumed
+range_resolution: 0.175 m     # datasheet of the CTS350; the steps in Boreas are 0.06 m
+azimuth_resolution: 1.8 deg   # the same
+angle_contrast: 30 dB         # assumed
+
+echo:
+  errors:
+    - MirrorGhosts: {loss: 3 dB}                   # assumed
+    - DoubleBounce: {vehicle_rcs: 5 dBsm}          # assumed
+    - Underbody: {loss: 20 dB, extra: 1 m}         # assumed
+    - GroundBounce: {mirrored: 0.3}                # assumed; needs the height
+    - Antenna: {angles: [0 deg, 180 deg], loss: [0 dB, 0 dB], height: 10 deg}   # height assumed
+    - PowerDrift: {coefficient: 0.02 dB/degC}      # assumed
+    - WetCover: {thickness: [0 mm, 0.085 mm, 0.51 mm], loss: [0 dB, 5 dB, 16 dB]}   # Delft
+    # Losses are from Darmstadt. The echo is set to half of its value.
+    - RainEcho: {loss: 1.13, loss_power: 0.717, echo: 1.4e-5, echo_power: 1.5, leak: 0.1 %}
+    - SnowEcho: {loss: 0.3, loss_power: 1, echo: 1.4e-6, echo_power: 1, leak: 0.1 %}
+    - FogLoss: {loss: 1}                           # Darmstadt
+    - RadarInterference: {rise: 2 %, ghosts: 0.1}  # assumed
+    - RoadClutter: {count: 10, reach: 60 m}        # assumed
+    - FalseAlarms: {count: 10}                     # assumed
+
+range:
+  errors:
+    - DopplerShift: {delay: 0.049 s}                     # Burnett
+    - Bias: {offset: {sigma: 5 cm}}                      # assumed
+    - TemperatureBias: {coefficient: {sigma: 0.2 mm/degC}}   # assumed
+    - EchoNoise: {sigma: 1.4 cm, weak: 3 cm}             # Boreas; weak is assumed
+    - RangeLimits: {nearest: 1 m, furthest: 200 m}       # assumed
+    - Quantization: {step: 5.96 cm}                      # Boreas
+
+angles:
+  errors:
+    - AngleNoise: {angles: [0 deg], sigma: [0.1 deg], weak: 0.3 deg}   # Boreas; weak is assumed
+    - Quantization: {step: 0.9 deg}                      # Boreas
+
+rcs:
+  errors:
+    - Bias: {offset: {sigma: 1 dB}}                      # assumed
+    - EchoNoise: {sigma: 0.8 dB}                         # Boreas
+    - Quantization: {step: 0.5 dB}
+
+points:
+  errors:
+    - MotionDistortion                                   # needs velocity or turn_rate
+    - Shake
+    - FrameMisalignment: {angles: {sigma: 0.2 deg}}      # assumed, from mounting it by hand
+
+transport:
+  clock_offset: {sigma: 1 ms}   # assumed
+  clock_drift: {sigma: 10 ppm}  # assumed
+  timestamp_jitter: 0.1 ms      # assumed
+  delay: 50 ms                  # assumed
+  delay_jitter: 2 ms            # assumed
+  dropout: 0.1 %                # assumed; loses a whole scan

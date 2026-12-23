@@ -1,0 +1,77 @@
+# Bosch BMI160: gyroscope and accelerometer, common in phones and wearables.
+#
+# "measured" values are fitted to a real sensor: 111 hours lying still, 31 to 41 degC, from the
+# TUM VI benchmark (Schubert et al., https://cvg.cit.tum.de/data/datasets/vi-dataset, CC BY 4.0).
+# They describe that one sensor. The rest come from the datasheet, which gives limits as three
+# sigma, so they are divided by three here:
+#   https://cdn.sparkfun.com/assets/3/f/e/0/7/bst-bmi160-ds000-07.pdf
+#   "assumed"  not in either source. It is an estimate from the source named beside it, set a
+#              little low on purpose. docs/imu.md lists the recordings that would replace each one.
+
+sensor: IMU
+name: BMI160
+internal_rate: 2 kHz
+
+gyro:
+  errors:
+    - AngularVibration
+    - FrameMisalignment: {angles: {sigma: 0.15 deg}}                    # assumed, as for accel
+    - ScaleFactor: {error: {sigma: 1 %}}
+    - ScaleAsymmetry: {error: {sigma: 0.05 %}}                          # assumed, from an LSM6DSO16IS
+    - CrossAxis: {leakage: {sigma: 0.67 %}}
+    - Nonlinearity: {error: {sigma: 0.03 %}, full_scale: 500 deg/s}
+    - TemperatureScale: {coefficient: {sigma: 0.007 %/degC}}
+    - Bias: {offset: {sigma: 1 deg/s}}
+    - TemperatureBias: {coefficient: {sigma: 0.008 deg/s/degC}}         # measured
+    - TemperatureCurve: {coefficient: {sigma: 0.0002 deg/s/degC/degC}, reference: 36 degC}  # measured
+    - ThermalHysteresis: {size: {sigma: 1 deg/h}}                       # assumed, unmeasurable
+    - WarmUp: {offset: {sigma: 0.016 deg/s}, time_constant: 15 min}     # assumed, 2 degC of heating
+    - GSensitivity: {coefficient: {sigma: 0.033 deg/s/g}}
+    - SupplyBias: {coefficient: {sigma: 0.03 deg/s/V}}                  # assumed, from the BMI088
+    - SupplyScale: {coefficient: {sigma: 0.01 %/V}}
+    - VibrationRectification: {coefficient: {sigma: 0.001 deg/s/g/g}}   # assumed, from two other IMUs
+    - WhiteNoise:                                                       # measured
+        density: [0.00714 deg/s/sqrt(Hz), 0.00608 deg/s/sqrt(Hz), 0.00642 deg/s/sqrt(Hz)]
+    - BiasInstability: {coefficient: [13.4 deg/h, 5.7 deg/h, 6.4 deg/h]}  # measured
+    - RandomWalk: {coefficient: 0.1 deg/h/s/sqrt(Hz)}                   # measured
+    - Ramp: {slope: {sigma: 0.2 deg/h/h}}                               # assumed, unsteady
+    - Saturation: {limit: 500 deg/s}
+    - Bandwidth: {cutoff: 74.6 Hz}
+    - Quantization: {step: 0.0152588 deg/s}
+
+accel:
+  errors:
+    - Vibration
+    - SizeEffect: {positions: {sigma: 0.001 m}}                         # assumed, from chip sizes
+    - FrameMisalignment: {angles: {sigma: 0.17 deg}}
+    - ScaleFactor: {error: {sigma: 1.3 %}}
+    - ScaleAsymmetry: {error: {sigma: 0.05 %}}                          # assumed, from an LSM6DSO16IS
+    - CrossAxis: {leakage: {sigma: 0.33 %}}
+    - Nonlinearity: {error: {sigma: 0.17 %}, full_scale: 4 g}
+    - TemperatureScale: {coefficient: {sigma: 0.01 %/degC}}
+    - Bias: {offset: {sigma: 50 mg}}
+    - TemperatureBias: {coefficient: {sigma: 0.77 mg/degC}}             # measured
+    - TemperatureCurve: {coefficient: {sigma: 13 ug/degC/degC}, reference: 36 degC}  # measured
+    - ThermalHysteresis: {size: {sigma: 0.11 mg}}                       # measured
+    - WarmUp: {offset: {sigma: 1.5 mg}, time_constant: 15 min}          # assumed, 2 degC of heating
+    - SupplyBias: {coefficient: {sigma: 2 mg/V}}                        # assumed, from the ADIS16448
+    - SupplyScale: {coefficient: {sigma: 0.01 %/V}}
+    - VibrationRectification: {coefficient: {sigma: 0.5 mg/g/g}}          # assumed, from two other IMUs
+    - WhiteNoise: {density: [195 ug/sqrt(Hz), 151 ug/sqrt(Hz), 222 ug/sqrt(Hz)]}  # measured
+    - BiasInstability: {coefficient: [32 ug, 75 ug, 59 ug]}             # measured
+    - RandomWalk: {coefficient: [1.6 ug/s/sqrt(Hz), 3.2 ug/s/sqrt(Hz), 1.4 ug/s/sqrt(Hz)]}  # measured
+    - Ramp: {slope: {sigma: 10 ug/h}}                                   # measured
+    - Saturation: {limit: 4 g}
+    - Bandwidth: {cutoff: 80 Hz}
+    - Quantization: {step: 0.1220703 mg}
+
+# The path from the sensor to your program. It depends on your computer, so measure your own if you
+# can. Every value is assumed. The recordings were a PX4 flight controller and a Raspberry Pi.
+transport:
+  clock_offset: {sigma: 1 ms}       # a guess
+  clock_drift: {sigma: 10 ppm}      # quartz clocks are usually sold as within 20 ppm
+  timestamp_jitter: 0.02 ms         # about 0.005 ms on the PX4 and 0.14 ms on the Raspberry Pi
+  delay: 1 ms                       # a guess; the filter's own delay comes on top
+  delay_jitter: 0.1 ms              # a guess
+  dropout: 0.1 %                    # the PX4 lost 0.35 %, the Raspberry Pi 6 %, two others none
+  burst: 1                          # mean number lost in a row; both lost single packets
