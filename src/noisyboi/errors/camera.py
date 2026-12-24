@@ -535,8 +535,12 @@ class LensDistortion(Stage):
         if (falls := np.diff(bent) <= 0).any():
             last = int(np.argmax(falls))
             clean, bent = clean[: last + 1], bent[: last + 1]
-        if bent[-1] < r.max():
-            raise ValueError("LensDistortion folds the image over; use smaller k1, k2 and k3")
+        m = ctx.margin  # what is cut off anyway may fold
+        if bent[-1] < r[m : h - m, m : w - m].max():
+            raise ValueError(
+                "LensDistortion folds the image over: its k1, k2 and k3 are for a lens with a "
+                "narrower view than your image. Use those of your own lens, or smaller ones"
+            )
         factor = np.interp(r, bent, clean) / np.maximum(r, 1e-9)
         out = np.empty_like(x)
         middle = (h - 1) / 2, (w - 1) / 2
@@ -634,7 +638,7 @@ class DarkCurrent(Stage):
     """Electrons that heat sets free. Put it before ``ShotNoise``.
 
     ``rate`` is for 25 degrees and doubles every ``doubling``. ``spread`` is how much it differs
-    between pixels.
+    between pixels. ``BlackCorrection`` takes the average off again.
     """
 
     group = "environment"
@@ -643,10 +647,13 @@ class DarkCurrent(Stage):
     doubling: float = 7.0
     spread: float = 0.5
 
+    def mean(self, ctx: FrameContext) -> np.ndarray:
+        """Electrons in a typical pixel of each row."""
+        return self.rate * ctx.exposure * _warmth(ctx, self.doubling)
+
     def apply(self, x: np.ndarray, ctx: FrameContext) -> np.ndarray:
         differ = 1 + self.spread / np.sqrt(ctx.pixels) * _normal(ctx.rng, x.shape)
-        mean = self.rate * ctx.exposure * _warmth(ctx, self.doubling)
-        return x + mean * np.maximum(differ, 0)
+        return x + self.mean(ctx) * np.maximum(differ, 0)
 
 
 @dataclass(frozen=True)
@@ -655,6 +662,9 @@ class HotPixels(Stage):
 
     ``share`` is how many there are, and ``rate`` their typical dark current at 25 degrees, which
     doubles every ``doubling``. ``spread`` is how much it differs, on a logarithmic scale.
+
+    In an image that is scaled down, those that ``DefectCorrection`` would find are left out, as
+    a camera replaces them before it scales the image.
     """
 
     group = "environment"
@@ -668,8 +678,12 @@ class HotPixels(Stage):
         n = ctx.rng.poisson(self.share * float(ctx.pixels.sum()) * x[..., 0].size)
         place = ctx.rng.integers(x.size, size=n)
         rate = self.rate * np.exp(self.spread * ctx.rng.standard_normal(n))  # some are much worse
+        warmth = _warmth(ctx, self.doubling)
+        if ctx.defects is not None and ctx.pixels.max() > 1.5:
+            own = rate * ctx.exposure * warmth[place // x[0].size, 0, 0]
+            rate = np.where(own > ctx.defects(x.ravel()[place]), 0, rate)
         extra = np.bincount(place, rate, minlength=x.size).reshape(x.shape).astype(np.float32)
-        return x + extra * ctx.exposure * _warmth(ctx, self.doubling) / ctx.pixels
+        return x + extra * ctx.exposure * warmth / ctx.pixels
 
 
 @dataclass(frozen=True)
@@ -748,6 +762,22 @@ class PixelOffset(Stage):
 
 
 @dataclass(frozen=True)
+class BlackCorrection(Stage):
+    """The camera measures how much heat adds with covered pixels, and takes it off everywhere.
+
+    Without it, a hot camera shows dark areas in the wrong color. The noise of the dark current
+    stays. ``share`` is how much of the average it takes off. Put it before ``Digitizer``.
+    """
+
+    group = "system"
+    units = {"share": "1"}
+    share: float = 1.0
+
+    def apply(self, x: np.ndarray, ctx: FrameContext) -> np.ndarray:
+        return x - np.float32(self.share) * ctx.dark
+
+
+@dataclass(frozen=True)
 class Digitizer(Stage):
     """Turns electrons into whole numbers with this many ``bits``, and clips what is too bright.
 
@@ -778,7 +808,8 @@ class DefectCorrection(Stage):
     """The camera replaces a pixel that stands out from all its neighbors, as hot ones do.
 
     ``threshold`` is how far, in electrons, on top of ``sigmas`` times the noise of the light. A
-    light smaller than a pixel can vanish as well.
+    light smaller than a pixel can vanish as well. It happens at the full size of the sensor, so
+    in an image that is scaled down, ``HotPixels`` leaves out what this would find.
     """
 
     group = "system"
@@ -786,9 +817,13 @@ class DefectCorrection(Stage):
     threshold: float
     sigmas: float = 4.0
 
+    def limit(self, around: np.ndarray) -> np.ndarray:
+        """How many electrons a pixel may have above its brightest neighbor."""
+        return self.threshold + self.sigmas * np.sqrt(np.maximum(around, 0))
+
     def apply(self, x: np.ndarray, ctx: FrameContext) -> np.ndarray:
         if ctx.pixels.max() > 1.5:
-            return x  # already hidden among the others
+            return x  # HotPixels has left them out
         step = 2 if ctx.bayer else 1  # to the next pixel of the same color
         padded = np.pad(x, ((step, step), (step, step), (0, 0)), mode="reflect")
         h, w = x.shape[:2]
@@ -797,8 +832,7 @@ class DefectCorrection(Stage):
             for dx in (0, step, 2 * step):
                 if (dy, dx) != (step, step):
                     np.maximum(highest, padded[dy : dy + h, dx : dx + w], out=highest)
-        noise = self.sigmas * np.sqrt(np.maximum(highest, 0))
-        return np.where(x > highest + self.threshold + noise, highest, x)
+        return np.where(x > highest + self.limit(highest), highest, x)
 
 
 # Color and image

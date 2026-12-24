@@ -70,7 +70,7 @@ angles:
 
 intensity:
   errors:
-    - EchoNoise: {sigma: 0 %, share: 3 %, weak_share: 10 %}   # assumed, from an HDL-32E
+    - EchoNoise: {sigma: 0 %, share: 2 %, weak_share: 20 %}   # assumed, from an Ouster OS1-64
     - Quantization: {step: 1 %}
 
 points:

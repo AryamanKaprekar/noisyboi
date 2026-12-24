@@ -11,18 +11,26 @@ from dataclasses import dataclass, replace
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ..core.environment import Environment
+from ..core.environment import Environment, _Lazy
 from ..core.frame import FrameContext
 from ..core.random import stream
 from ..core.scan import send
 from ..core.sensor import Channel, ChannelResult, ChannelSpec, Result
 from ..errors import camera as camera_errors
-from ..errors.camera import Digitizer
+from ..errors.camera import (
+    DarkCurrent,
+    DefectCorrection,
+    Digitizer,
+    LensDistortion,
+    MotionBlur,
+    RollingShutter,
+)
 from ..errors.system import Quantization
 from .develop import BAYER, demosaic, filters, mosaic, to_linear, to_srgb
 from .imaging import ImageSensor, axes, layer
 
 _NO_COLOR_CHANGE = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+_LOOK_OUTSIDE = (RollingShutter, MotionBlur, LensDistortion)  # these need what is beyond the edge
 
 
 class Frame(Result):
@@ -188,6 +196,7 @@ class Camera(ImageSensor):
         turn_rate: ArrayLike | None = None,
         flow: ArrayLike | None = None,
         leds: ArrayLike | None = None,
+        margin: int = 0,
         env: Environment | None = None,
         seed: int | None = None,
     ) -> Frame:
@@ -211,6 +220,10 @@ class Camera(ImageSensor):
           ``velocity`` and ``turn_rate``, and can include other things that move.
         - ``leds``: (h, w) whole numbers, 0 where there is no LED lamp and otherwise a number for
           each lamp, which it keeps in every frame. These lamps then flicker.
+        - ``margin``: how many pixels on each side of your image are only there to be cut off. A
+          turning camera and a lens that bends the image show things from beyond the edge. Without
+          a margin, the last pixels are repeated there. The result is smaller by the margin,
+          and ``focal`` stays the same.
 
         An HDR camera shows what is brighter than white only if your image has it, so use
         ``linear`` with one.
@@ -226,8 +239,13 @@ class Camera(ImageSensor):
         own = int(stream(seed, "camera", self.name, str(unit)).integers(2**63))
         clean, light = _read(image, linear)
         h, w = light.shape[:2]
+        if margin != int(margin) or margin < 0 or min(h, w) - 2 * margin < 8:
+            raise ValueError("margin must be a whole number, and leave at least 8 pixels")
+        margin = int(margin)
+        inside = np.s_[margin : h - margin, margin : w - margin]
+        clean = clean[inside]
         key = zlib.crc32(np.float64(t).tobytes())
-        scale = self._scale(w)
+        scale = self._scale(w - 2 * margin)
         area = scale**2
         # From here on, each pixel of the image has seen all colors.
         bayer = self.bayer if area < 4 else None
@@ -247,9 +265,10 @@ class Camera(ImageSensor):
 
         env = env or Environment()
         lux = float(np.mean(env.sample(np.array([t]), seed)["illuminance"]))
-        exposure, gain, digital = self._expose(t, light, lux, previous, exposure, gain)
-        rows = self.readout_time * ((np.arange(h) + 0.5) / h - 0.5)
-        half = 0.5 * self.readout_time + self.longest_exposure
+        exposure, gain, digital = self._expose(t, light[inside], lux, previous, exposure, gain)
+        seen = h - 2 * margin
+        rows = self.readout_time * ((np.arange(h) - margin + 0.5) / seen - 0.5)
+        half = 0.5 * self.readout_time * h / seen + self.longest_exposure
         sampled, shake_t, shake_angle = self._surroundings(env, t, rows, half, seed + key)
         ctx = FrameContext(
             t=t + rows,
@@ -274,17 +293,20 @@ class Camera(ImageSensor):
             shake_t=shake_t,
             shake_angle=shake_angle,
             leds=leds,
+            margin=margin,
         )
+        cut = _cut(ctx, inside) if margin else ctx
 
         matrix = np.asarray(self.color_matrix, dtype=np.float32)
         balance = np.array([self.white_balance[0], 1, self.white_balance[1]], dtype=np.float32)
-        x = self._merge(light, ctx, own, np.linalg.inv(matrix).T / balance, lux)
+        x = self._merge(light, ctx, cut, own, np.linalg.inv(matrix).T / balance, lux)
+        ctx = cut
         raw = self._raw(x, ctx)
         # White is where the first color reaches its limit, so that bright areas have no tint.
         top = np.float32(self.span * digital)
         x = np.minimum(x * np.float32(digital / ctx.full), top)
         if bayer:
-            x = np.minimum(x * balance[filters(bayer, (h, w))][..., None], top)
+            x = np.minimum(x * balance[filters(bayer, ctx.shape)][..., None], top)
             x = np.clip(demosaic(x, bayer), None, top) @ matrix.T
         else:
             x = np.minimum(x * balance, top) @ matrix.T
@@ -348,10 +370,19 @@ class Camera(ImageSensor):
         return float(exposure), float(gain), float(digital)
 
     def _merge(
-        self, light: np.ndarray, ctx: FrameContext, own: int, to_sensor: np.ndarray, lux: float
+        self,
+        light: np.ndarray,
+        ctx: FrameContext,
+        cut: FrameContext,
+        own: int,
+        to_sensor: np.ndarray,
+        lux: float,
     ) -> np.ndarray:
         """Electrons in each pixel of the longest exposure, or what it would hold without limit."""
         taken = []
+        stages = self.channels.get("electrons", Channel()).pipeline.stages
+        corrections = [s for s in stages if isinstance(s, DefectCorrection)]
+        cut = replace(cut, defects=corrections[0].limit if corrections else None)
         end = -ctx.exposure / 2
         for k in range(int(self.exposures)):
             if k and not np.any(taken[-1] > self.handover[0] * ctx.full):
@@ -359,20 +390,36 @@ class Camera(ImageSensor):
             exposure = ctx.exposure / self.exposure_ratio**k
             delay = end + exposure / 2  # it starts when the one before ends
             end += exposure
-            now = replace(
-                ctx,
-                t=ctx.t + delay,
-                row_delay=ctx.row_delay + delay,
-                delay=delay,
-                exposure=exposure,
+            wide, now = (
+                replace(
+                    c,
+                    t=c.t + delay,
+                    row_delay=c.row_delay + delay,
+                    delay=delay,
+                    exposure=exposure,
+                )
+                for c in (ctx, cut)
             )
-            x = self._run("light", light, now, own)
+            x = self._through_lens(light, wide, now, own)
             x = np.maximum(x @ to_sensor.astype(np.float32), 0)
             x = x * np.float32(self.sensitivity * lux * exposure)
             now = replace(now, key=ctx.key if not k else zlib.crc32(bytes([k]), ctx.key))
+            now = replace(now, dark=sum(s.mean(now) for s in stages if isinstance(s, DarkCurrent)))
             taken.append(self._run("electrons", mosaic(x, ctx.bayer) if ctx.bayer else x, now, own))
         limit = self.ghost_limit if self.ghost_correction else 0.0
         return combine(taken, ctx.full, self.exposure_ratio, limit, self.handover)
+
+    def _through_lens(
+        self, light: np.ndarray, wide: FrameContext, cut: FrameContext, own: int
+    ) -> np.ndarray:
+        """Run the errors of ``light``, and cut off the margin as soon as none needs it."""
+        if not wide.margin:
+            return self._run("light", light, wide, own)
+        stages = self.channels.get("light", Channel()).pipeline.stages
+        last = max((k + 1 for k, s in enumerate(stages) if isinstance(s, _LOOK_OUTSIDE)), default=0)
+        m = wide.margin
+        x = self._run("light", light, wide, own, stages[:last])[m:-m, m:-m]
+        return self._run("light", x, cut, own, stages[last:])
 
     def _raw(self, x: np.ndarray, ctx: FrameContext) -> np.ndarray:
         """The numbers that the sensor sends."""
@@ -409,6 +456,27 @@ def combine(
             share = np.where(x < ghost_limit * longer, 0, share)  # too different to be noise
         x = longer + share * (x - longer)
     return x.astype(np.float32, copy=False)
+
+
+def _cut(ctx: FrameContext, inside: tuple[slice, slice]) -> FrameContext:
+    """The context of the part of an image without its margin."""
+
+    def part(x: np.ndarray | None) -> np.ndarray | None:
+        return None if x is None else x[inside]
+
+    rows = inside[0]
+    return replace(
+        ctx,
+        t=ctx.t[rows],
+        row_delay=ctx.row_delay[rows],
+        env=_Lazy(ctx.env, lambda name: ctx.env[name][rows]),
+        clean={name: x[inside] for name, x in ctx.clean.items()},
+        shape=tuple(s.stop - s.start for s in inside),
+        depth=part(ctx.depth),
+        flow=part(ctx.flow),
+        leds=part(ctx.leds),
+        margin=0,
+    )
 
 
 def _read(image: ArrayLike, linear: bool) -> tuple[np.ndarray, np.ndarray]:

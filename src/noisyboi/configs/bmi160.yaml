@@ -29,7 +29,7 @@ gyro:
     - GSensitivity: {coefficient: {sigma: 0.033 deg/s/g}}
     - SupplyBias: {coefficient: {sigma: 0.03 deg/s/V}}                  # assumed, from the BMI088
     - SupplyScale: {coefficient: {sigma: 0.01 %/V}}
-    - VibrationRectification: {coefficient: {sigma: 0.001 deg/s/g/g}}   # assumed, from two other IMUs
+    - VibrationRectification: {coefficient: {sigma: 0.0005 deg/s/g/g}}   # assumed, from other gyros
     - WhiteNoise:                                                       # measured
         density: [0.00714 deg/s/sqrt(Hz), 0.00608 deg/s/sqrt(Hz), 0.00642 deg/s/sqrt(Hz)]
     - BiasInstability: {coefficient: [13.4 deg/h, 5.7 deg/h, 6.4 deg/h]}  # measured
@@ -56,7 +56,7 @@ accel:
     - WarmUp: {offset: {sigma: 1.5 mg}, time_constant: 15 min}          # assumed, 2 degC of heating
     - SupplyBias: {coefficient: {sigma: 2 mg/V}}                        # assumed, from the ADIS16448
     - SupplyScale: {coefficient: {sigma: 0.01 %/V}}
-    - VibrationRectification: {coefficient: {sigma: 0.5 mg/g/g}}          # assumed, from two other IMUs
+    - VibrationRectification: {coefficient: {sigma: 1 mg/g/g}}          # assumed, from other accelerometers
     - WhiteNoise: {density: [195 ug/sqrt(Hz), 151 ug/sqrt(Hz), 222 ug/sqrt(Hz)]}  # measured
     - BiasInstability: {coefficient: [32 ug, 75 ug, 59 ug]}             # measured
     - RandomWalk: {coefficient: [1.6 ug/s/sqrt(Hz), 3.2 ug/s/sqrt(Hz), 1.4 ug/s/sqrt(Hz)]}  # measured
@@ -66,12 +66,12 @@ accel:
     - Quantization: {step: 0.1220703 mg}
 
 # The path from the sensor to your program. It depends on your computer, so measure your own if you
-# can. Every value is assumed. The recordings were a PX4 flight controller and a Raspberry Pi.
+# can. Every value is assumed. Two recordings gave an idea of the range, see docs/imu.md.
 transport:
   clock_offset: {sigma: 1 ms}       # a guess
   clock_drift: {sigma: 10 ppm}      # quartz clocks are usually sold as within 20 ppm
-  timestamp_jitter: 0.02 ms         # about 0.005 ms on the PX4 and 0.14 ms on the Raspberry Pi
+  timestamp_jitter: 0.02 ms         # 0.002 ms on a dedicated logger, 0.3 ms in a drone's log
   delay: 1 ms                       # a guess; the filter's own delay comes on top
   delay_jitter: 0.1 ms              # a guess
-  dropout: 0.1 %                    # the PX4 lost 0.35 %, the Raspberry Pi 6 %, two others none
+  dropout: 0.1 %                    # the logger lost none, the drone's log 8 %
   burst: 1                          # mean number lost in a row; both lost single packets

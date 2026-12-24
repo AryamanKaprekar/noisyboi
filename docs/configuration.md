@@ -87,7 +87,8 @@ lidar = replace(lidar, returns=2)  # settings of the sensor itself
 env = vehicles.drone(landing=vehicles.Landing(20, peak=60, sideways=0.8))
 ```
 
-To compare groups, use `imu.only("intrinsic")`, with `"environment"` and `"system"` for the other two. To drop one error, use
+To compare groups, use `imu.only("intrinsic")`, with `"environment"` and `"system"` for the other two. To see single errors,
+name them: `imu.only("Bias", "WhiteNoise")`. The name `"Transport"` stands for the clock, the delay and lost packets. To drop one error, use
 `imu.with_pipeline("gyro", imu.pipeline("gyro").without("Bias"))`.
 
 ### Settings outside the errors
@@ -100,7 +101,7 @@ To compare groups, use `imu.only("intrinsic")`, with `"environment"` and `"syste
 | `box_echoes`, `surface_rcs` | `flash` 10 and `flash_width` 10 degrees of `box_echoes`; `flash_width` 3 degrees of `surface_rcs`, and `surfaces` for materials of your own |
 | `vehicles.car` | `road` also takes the RMS of your own road: `[[1, 1, 2], [0.05, 0.05, 0.02]]` in m/s² and rad/s. `bump_strength` 1, `bump_fade` 0.25 s, `wheelbase` 2.7 m, `full_speed` 5 m/s, `engine_rpm` 1440, `engine_strength` 1, `roughness_change` 0.4, `bursts` 0.5 |
 | `vehicles.Landing` | `peak`, `sideways` 1/3 (up to 1 for a landing that is as hard sideways as downwards), `frequency` 6 Hz, `fade` 0.12 s. Pass it as `vehicles.drone(landing=Landing(...))` |
-| `MotorVibration` | `wander_time` 1 s |
+| `MotorVibration` | `wander_time` 0.6 s |
 
 Some numbers stay inside, because they are no choice: laws of physics, such as heat radiation and how fast
 a raindrop falls, standards such as JPEG, and what only keeps the arithmetic stable.
@@ -114,6 +115,7 @@ from dataclasses import dataclass
 import numpy as np
 from noisyboi import Stage, load
 
+
 @dataclass(frozen=True)
 class Hum(Stage):
     group = "system"
@@ -122,6 +124,7 @@ class Hum(Stage):
 
     def apply(self, x, ctx):
         return x + self.size * np.sin(2 * np.pi * 50 * ctx.t)[:, None]
+
 
 imu = load("my_sensor.yaml", custom=[Hum])  # in the file: - Hum: {size: 0.1 deg/s}
 ```

@@ -152,7 +152,7 @@ CASES = [
     ("imx477", "light", "LensGlare", "far_share", 1),
     ("imx477", "light", "LensGlare", "far_size", 1),
     ("imx477", "color", "Denoise", "window", 3),
-    ("imx477", "color", "Denoise", "color_window", 25),
+    ("imx219", "color", "Denoise", "color_window", 25),
     ("ar0231at", "color", "ToneMap", "begin", 100),
     ("ar0231at", "handover", None, None, [0.2, 0.3]),
     ("evk4", "lens_transmission", None, None, "20 %"),

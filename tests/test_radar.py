@@ -411,3 +411,19 @@ def test_an_imaging_radar_sees_the_road_close_to_the_car():
     scan = load("frgen21").apply(1.0, road, rcs=rcs, velocity=[6, 0, 0], seed=1)
     distance = scan.range.values[scan.hit].ravel()
     assert 25 < (distance < 10).sum() < 150  # the real one: about 80 up to 8 m
+
+
+@pytest.mark.parametrize("name", ["ars408", "frgen21"])
+def test_a_wall_makes_about_as_many_ghosts_as_in_real_scenes(name):
+    # Kraus et al., https://arxiv.org/abs/2404.01437: 0.17 to 0.21 for each detection of a person.
+    sensor, rng = load(name, vehicle="car"), np.random.default_rng(0)
+    causes = []
+    for k in range(80):
+        x, y, gap = rng.uniform(4, 25), rng.uniform(-3, 2), rng.uniform(1.3, 5.3)
+        kind = ("pedestrian", "bicycle")[k % 2]
+        some = box_echoes([[x, y, 0]], [[1, 0.5, 1.8]], 0, kind, [[2, 0, 0]], ids=[k])
+        wall = Wall((0, y - gap), (60, y - gap))
+        given = {"rcs": some.rcs, "velocities": some.velocities}
+        causes.append(sensor.apply(k + 1.0, some.points, **given, walls=[wall], seed=1).cause)
+    causes = np.concatenate(causes)
+    assert 0.08 < (causes == "ghost").sum() / (causes == "object").sum() < 0.4

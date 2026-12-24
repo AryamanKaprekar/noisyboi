@@ -15,38 +15,40 @@ from .core.environment import Environment, MotorVibration, Signal, _require_belo
 from .core.memory import Memory
 from .units import UT
 
-# Measured on seven cars, and kept a little below the typical one (docs/imu.md, "How close is
-# it to a real sensor?").
+# Paved roads are measured on 16 cars, and kept a little below the typical one. The other roads are
+# assumed from that (docs/imu.md, "How close is it to a real sensor?").
 # RMS above 2 Hz along forward, left and up in m/s^2, then about them in rad/s.
 _ROADS = {
-    "paved": ([0.37, 0.37, 0.45], [0.017, 0.015, 0.0038]),
-    "gravel": ([0.70, 0.90, 0.75], [0.036, 0.025, 0.007]),
-    "cobblestone": ([2.1, 1.2, 2.1], [0.10, 0.075, 0.012]),
-    "dirt": ([2.0, 1.2, 1.9], [0.10, 0.064, 0.011]),
+    "paved": ([0.33, 0.27, 0.43], [0.011, 0.016, 0.003]),
+    "gravel": ([0.66, 0.54, 0.86], [0.017, 0.024, 0.0045]),
+    "cobblestone": ([0.70, 0.57, 0.90], [0.023, 0.034, 0.0063]),
+    "dirt": ([1.0, 0.8, 1.3], [0.033, 0.048, 0.009]),
 }
-_IDLE = [0.13, 0.08, 0.13], [0.0017, 0.0010, 0.0008]
+_IDLE = [0.08, 0.16, 0.11], [0.0017, 0.0010, 0.0008]
 # Power spectra, up to a constant: frequency, linear, angular.
 _SPECTRUM = np.array(
     [
-        [2, 0.11, 0.35],
-        [2.5, 0.11, 0.35],
-        [4, 0.031, 0.078],
-        [6.5, 0.016, 0.017],
-        [9.5, 0.018, 0.012],
-        [13, 0.020, 0.010],
-        [17.5, 0.010, 0.0075],
-        [25, 0.010, 0.0078],
-        [40, 0.0064, 0.006],
-        [62, 0.0014, 0.0015],
-        [87, 0.00016, 0.0004],
-        [100, 0.0001, 0.0001],
+        [2, 0.028, 0.16],
+        [2.5, 0.044, 0.17],
+        [4, 0.032, 0.072],
+        [6.5, 0.022, 0.029],
+        [9.5, 0.044, 0.022],
+        [13, 0.063, 0.025],
+        [17.5, 0.035, 0.012],
+        [25, 0.017, 0.0073],
+        [40, 0.0077, 0.0044],
+        [62, 0.0034, 0.0008],
+        [87, 0.0005, 0.00012],
+        [100, 0.0001, 0.00005],
     ]
 )
-# Speed bumps: how hard they hit, in the same units, and how fast that fades.
-_BUMP = [1.5, 0.65, 1.4], [0.065, 0.055, 0.011]
-# Quadcopter: throttle, motor speed in rpm, and magnetic field in uT.
-_QUADCOPTER = np.array(
-    [[0.2, 5600, 1], [0.4, 9000, 3], [0.6, 11800, 7], [0.8, 14000, 12], [1.0, 15500, 14]]
+# Speed bumps, on 12 cars: how hard they hit, in the same units, and how fast that fades.
+_BUMP = [3.2, 0.8, 5.0], [0.02, 0.11, 0.0065]
+# Drone: throttle, motor speed in rpm, and magnetic field in uT. A hexacopter turned its motors at
+# 5540 rpm at a throttle of 0.25; thrust, which throttle stands for, grows with the square of the
+# speed. The field is from compasses inside flight controllers, and grows with the motors' current.
+_MOTORS = np.array(
+    [[0.2, 4950, 1.4], [0.4, 7000, 4], [0.6, 8600, 7.4], [0.8, 9900, 11.5], [1.0, 11100, 16]]
 )
 # RMS along forward, left and up in m/s^2, then about them in rad/s, in the flight controller.
 # Typical of 55 drones in flight and a little below them (docs/imu.md). It didn't grow with the
@@ -257,7 +259,7 @@ def car(
     defaults = {
         "vibration": RoadVibration(speed, road, engine, False, strength, bumps, **ride),
         "angular_vibration": RoadVibration(speed, road, engine, True, strength, bumps, **ride),
-        "magnetic_disturbance": Wander(1.5 * UT, 5.0),
+        "magnetic_disturbance": Wander(1.0 * UT, 1.0),
     }
     return Environment(**{**defaults, **settings})
 
@@ -278,10 +280,10 @@ def drone(
     can be added, or replaces one of these. The sensor's axes are taken to point forward, left
     and up.
     """
-    lowest, highest = _QUADCOPTER[[0, -1], 0]
+    lowest, highest = _MOTORS[[0, -1], 0]
     if not lowest <= throttle <= highest:
         raise ValueError(f"throttle must be from {lowest:g} to {highest:g}")
-    rpm, field = (np.interp(throttle, _QUADCOPTER[:, 0], c) for c in _QUADCOPTER.T[1:])
+    rpm, field = (np.interp(throttle, _MOTORS[:, 0], c) for c in _MOTORS.T[1:])
     accel, gyro = map(np.array, _FLIGHT)
     vibration = MotorVibration(rpm, strength * accel)
     if landing is not None:

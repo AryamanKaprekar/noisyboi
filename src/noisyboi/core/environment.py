@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, fields
 from typing import Protocol
@@ -27,7 +28,10 @@ class Signal(Protocol):
 
 @dataclass(frozen=True)
 class Series:
-    """A recorded signal, linearly interpolated and held constant beyond its ends."""
+    """A recorded signal, linearly interpolated and held constant beyond its ends.
+
+    ``t`` counts on the same clock as the ``t`` of your data. It warns if the two are far apart.
+    """
 
     t: ArrayLike
     values: ArrayLike
@@ -38,6 +42,16 @@ class Series:
             raise ValueError(f"Series has {len(times)} times but {len(values)} values")
         if np.any(np.diff(times) <= 0):
             raise ValueError("Series times must be strictly increasing")
+        if len(times) > 1 and len(t):
+            gap = max(times[0] - np.max(t), np.min(t) - times[-1])
+            if gap > times[-1] - times[0]:
+                warnings.warn(
+                    f"This Series covers {times[0]:g} to {times[-1]:g} s, but the data is at "
+                    f"{np.min(t):g} to {np.max(t):g} s, so it only gives its "
+                    f"{'first' if np.max(t) < times[0] else 'last'} value. Use the same clock for "
+                    "both",
+                    stacklevel=2,
+                )
         if values.ndim == 1:
             return np.interp(t, times, values)
         return np.column_stack([np.interp(t, times, column) for column in values.T])
@@ -107,9 +121,9 @@ class RandomVibration:
 class MotorVibration:
     """Vibration from propellers or wheels, which is never one clean tone.
 
-    Each motor turns at a slightly different speed that wanders, so the energy spreads by 4 to
-    5 % around the rotation frequency, as recorded on a real quadcopter. ``rms`` is per axis and
-    covers all motors and harmonics together. ``harmonics`` are the relative strengths of one,
+    Each motor turns at a slightly different speed that wanders, so the energy spreads by about
+    9 % around the rotation frequency, a little less than on a real hexacopter. ``rms`` is per axis
+    and covers all motors and harmonics together. ``harmonics`` are the relative strengths of one,
     two, three... times the rotation frequency. ``wander_time`` is how long the speed takes to
     change.
     """
@@ -117,10 +131,10 @@ class MotorVibration:
     rpm: float
     rms: ArrayLike
     motors: int = 4
-    harmonics: tuple[float, ...] = (1.0, 0.2, 0.15)
-    speed_spread: float = 0.035  # difference between motors, as a fraction
-    speed_wander: float = 0.02  # change over time, as a fraction
-    wander_time: float = 1.0  # s
+    harmonics: tuple[float, ...] = (1.0, 0.3, 0.1)  # assumed from the second on
+    speed_spread: float = 0.08  # difference between motors, as a fraction
+    speed_wander: float = 0.04  # change over time, as a fraction
+    wander_time: float = 0.6  # s
 
     def sample(self, t: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         frequency = self.rpm / 60

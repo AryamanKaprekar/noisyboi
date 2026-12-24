@@ -82,10 +82,10 @@ minutes, or sooner when you drive.
 
 ```yaml
 # neo_m8n, position
-- Multipath: {sigma: [1.8 m, 1.8 m, 3.7 m], time_constant: 4 min, smoothing: 0.86 s}
+- Multipath: {sigma: [1.8 m, 1.8 m, 3.2 m], time_constant: 15 min, smoothing: 1.4 s}
 ```
 
-- `distance` (off for a drone, 2.7 km for a car): how far you travel until the reflections are new ones.
+- `distance` (off for a drone, 4 km for a car): how far you travel until the reflections are new ones.
 - `sigma`, `time_constant`, `smoothing`, `sky_angles`, `sky_growth`, `sky_growth_up`, `weak_levels`,
   `weak_growth`: see [shared settings](#settings-that-several-errors-share).
 
@@ -115,7 +115,7 @@ and slowly returns.
 
 ```yaml
 # neo_m8n, position
-- SatelliteJumps: {sigma: 0.2 m, interval: 10 min, fade: 60 s}
+- SatelliteJumps: {sigma: 0.2 m, interval: 5 min, fade: 60 s}
 ```
 
 - `sigma`: the typical size of a step.
@@ -246,10 +246,10 @@ centimetres in the open and by metres in a city, until it settles again.
 ```yaml
 # neo_m8p, position
 - RtkFloat:
-    sigma: [4.5 cm, 4.5 cm, 7 cm]
+    sigma: [8 cm, 8 cm, 14 cm]
     time_constant: 30 s
-    share: 8 %
-    duration: 16 s
+    share: 5 %
+    duration: 5 s
     city_sigma: [2.2 m, 2.2 m, 3 m]
     city_share: 25 %
 ```
@@ -289,7 +289,7 @@ receiver that is metres off. It needs `Environment`: set `correction_age`.
 
 ```yaml
 # neo_m8p, position
-- LostCorrections: {sigma: [1.5 m, 1.8 m, 3.7 m], time_constant: 4 min, limit: 60 s}
+- LostCorrections: {sigma: [1.5 m, 1.8 m, 3.2 m], time_constant: 15 min, limit: 60 s}
 ```
 
 - `limit`: how old the last correction may be.
@@ -324,8 +324,8 @@ transport:
   timestamp_jitter: 0.03 us
   delay: 120 ms
   delay_jitter: 5 ms
-  dropout: 2 %
-  burst: 1.1
+  dropout: 0.3 %
+  burst: 2.5
 ```
 
 The settings are the same as [for the IMU](imu.md#transport).
@@ -349,29 +349,32 @@ time with real receivers. Values are the simulated drift divided by the real one
 
 | Real recording | Time apart | East and north | Up |
 |---|---|---|---|
-| Standard receiver on 20 drone flights, against RTK (INSANE dataset) | 0.2 to 60 s | 0.91 to 1.09 | 0.83 to 1.14 |
+| Two u-blox receivers on four walks under open sky ([Grenier et al.](https://doi.org/10.5281/zenodo.12566912), CC BY 4.0) | 1 to 120 s | 0.89 to 1.06 | 0.90 to 1.27 |
 | Five still u-blox F9P, 7 days ([Hadas and Lackowski](https://doi.org/10.5281/zenodo.24302262), CC BY 4.0) | 0.5 to 12 h | 0.78 to 1.28 | 0.77 to 1.02 |
 
-The model was fitted to these same recordings. As a test, a fit to half of the flights predicted
-the other half within 22 % horizontally, but was up to 71 % off vertically, because flights differ
-a lot. The still data was solved from GPS and GLONASS signals without the receiver's own filter, so
+The model was fitted to these same recordings. The walks last only 11 minutes each, so slower changes are
+less certain: over 5 minutes the height changes 1.5 times too much. No open recording of a flying drone with a
+better reference was found. The still data was solved from GPS and GLONASS signals without the receiver's own filter, so
 only its slow changes are used. The total size is set to the datasheet's 2.5 m.
 
-**On a car: checked on open roads.** 126 hours of one car with an unnamed production receiver,
-mostly on highways ([Ford highway driving dataset](https://arxiv.org/abs/2010.01774)). Its error was 1.8 m east and
-2.5 m north; `load("neo_m8n", vehicle="car")` gives 1.08 and 0.95 times that. The error changes
-faster the faster you drive, as if reflections were new ones every 2.7 km. That distance was fitted
-to half of the days. On the other half the simulated change over 5 to 60 s was 0.66 to 1.26 times the
-real one at any speed above 2 m/s; the drone setting is up to 3 times too calm. Cities are weaker:
-2 hours in San Francisco suggest `reflections=0.4`. No NEO-M8N was found on a car, and nothing on
-height.
+**On a car: between two recordings.** The error changes faster the faster you drive, as if reflections were
+new ones every so often. A u-blox M8 on two cars, 133 separate minutes around San Francisco
+([comma2k19](https://github.com/commaai/comma2k19), MIT), was calm: its error changed by 0.23 m in 5 s and
+0.66 m in 30 s. In 126 hours of a car with another receiver ([Ford highway driving
+dataset](https://arxiv.org/abs/2010.01774)), it changed by 0.91 and 1.58 m. `load("neo_m8n", vehicle="car")`
+lies between them, with 0.43 and 1.14 m. The drone setting gives 0.17 and 0.49. In height the model changes about
+twice as fast as comma2k19. The typical total error was 1.5 m per axis in comma2k19, and 1.8 m east and 2.5 m north
+in the Ford data; the model has 2.0 and 2.3. Cities are weaker: 2 hours in San Francisco suggest
+`reflections=0.4`.
 
-**RTK noise: checked.** Two real NEO-M8P on one drone stayed 1.19 m apart to within 5.5 mm, and
-two simulated ones do the same. Errors that both share would not show up.
+**RTK noise: checked on the next model.** Two u-blox F9P on a train that stood still changed by 8, 10
+and 13 mm in 10 s (east, north, up; [recordings](https://doi.org/10.5281/zenodo.7823090), CC BY 4.0), and
+the model by a little less. No open recording of a NEO-M8P was found.
 
-**Course at low speed: checked.** Below 0.6 m/s the real receiver repeated its last course in 97 %
-of readings or more, and above 1 m/s in 5 %. `CourseHold` copies this. It is off by default,
-because it only matters if your program reads speed and course.
+**Course at low speed: checked.** Below 0.2 m/s the u-blox M8 of comma2k19 repeated its last course in 91 % of
+readings or more, and above 0.4 m/s in under 10 %. In the logs of ArduPilot drones the limit was less
+sharp, from 0.1 to 0.6 m/s. `CourseHold` copies this. It is off by default, because it only matters if
+your program reads speed and course.
 
 **Hidden sky: partly checked.** Error growth comes from leaving out low satellites in the still
 recordings, not from a receiver under trees.
@@ -384,9 +387,11 @@ in the atmosphere do not grow with it.
 
 `delay` comes from ArduPilot's flight logs. `OperatingLimits` and `recovery` are from datasheets.
 
-**Lost packets, jumps and RTK float: measured** on the drone flights. About 2 % of packets were
-missing (they read NaN; set `dropout: 0` to turn this off). Sudden steps above 0.2 m came about
-every 10 minutes. Over open desert, RTK was in its less accurate "float" mode 8 % of the time.
+**Lost packets, jumps and speed: measured.** In 572 flights ([logs of ArduPilot
+drones](https://doi.org/10.5281/zenodo.11525490), CC BY 4.0) 0.36 % of the positions were missing, 2.5 in a row
+on average. Half of the flights lost almost none (missing ones read NaN; set `dropout: 0` to turn this off). In
+comma2k19, sudden steps above 0.2 m came about every 3 minutes, and above 0.3 m every 15. Its speed was
+off by about 0.1 m/s per axis, changing over 1.5 s.
 
 **City driving: checked.** 39 minutes in Hong Kong with four phones and two u-blox F9P on one car,
 against a survey-grade reference ([UrbanNav](https://github.com/IPNL-POLYU/UrbanNavDataset), Hsu et
@@ -438,8 +443,8 @@ A receiver with a poor antenna needs a higher `share`. No rate was found for fly
 
 **Height on a car: roughly checked.** A u-blox receiver on a tram
 ([recording](https://doi.org/10.5281/zenodo.17907775), CC BY 4.0) was 1.2 times as far off in height as
-along one horizontal axis, and the phones in Hong Kong 1.1 to 2 times. The files keep the 2 times of the
-drone flights, because one tram ride does not show slow errors. Vertical speed was 1.5 to 3 times
+along one horizontal axis, and the phones in Hong Kong 1.1 to 2 times. The files keep 2.1
+times, as on the two comma2k19 cars, because one tram ride does not show slow errors. Vertical speed was 1.5 to 3 times
 noisier than horizontal speed with good signals, and no worse with bad ones.
 
 **Tunnels: one drive, and a train.** After the signals were gone, the six UrbanNav receivers kept
@@ -477,14 +482,15 @@ open an issue.
 | `SignalLoss` settling error up, on a car | both | 8 m | Slightly more than the 7 m measured horizontally | More tunnels, with a reference |
 | `SignalLoss` sky limit | neo_m8p | 40 degrees | Lower than the 50 degrees of neo_m8n | RTK under trees or beside buildings |
 | `SignalLoss` jamming limit | both | 25 and 15 dB | Lab: no loss up to 13 dB on a standard receiver | Stronger jamming in a lab |
-| `LostCorrections` | neo_m8p | 1.5, 1.8 and up 3.7 m | Slightly better than the NEO-M8N | RTK receiver with its correction link cut |
+| `LostCorrections` | neo_m8p | 1.5, 1.8 and up 3.2 m | Slightly better than the NEO-M8N | RTK receiver with its correction link cut |
 | `RtkFloat` on a car | neo_m8p | 50 % of the time, 30 s, 0.5 m, up 1 m | NEO-M8P on rural roads: 75 %, 36 s, 0.7 m. Set lower, as newer receivers do better | RTK drives with a survey-grade reference |
-| Velocity time constant on a car | neo_m8n | 1 s | A tram's receiver: 1 to 2 s | Drives with a survey-grade reference |
 | `signal_loss` values | your input | see the list above | Published tests | Signal strength log from your own antenna |
 | `Bias` | both | 0.3 m and 1 cm | Typical map and survey errors | Receiver on a surveyed point |
 | Vertical velocity noise | neo_m8n | 0.15 m/s | Horizontal noise, times 1.5. Measured on trains and a tram: 1.5 to 3 times | Flight log with vertical velocity and an RTK reference |
 | `BaseDistance` up and time | neo_m8p | 1.5 ppm, 10 min | Datasheet for horizontal: 1 ppm | RTK recordings 5 to 20 km from the base |
-| `Multipath`, and up of `TrackingNoise` and `RtkFloat` | neo_m8p | 2 mm; 4.5 mm and 7 cm | Horizontal values, times 1.6 | RTK receiver still on a surveyed point |
+| `Multipath` | neo_m8p | 2 mm, up 4 mm | A guess | RTK receiver still on a surveyed point |
+| `RtkFloat` for a drone | neo_m8p | 5 % of the time, 5 s, 8 cm, up 14 cm | F9P on trains with a well placed antenna: 7 %, 4.6 s, 5 to 13 cm, up 15 cm, from 13 cases | RTK flights, with an optical reference |
+| Velocity noise | neo_m8p | 0.02 m/s, up 0.03 m/s | F9P on trains: 0.008 and 0.019 standing, 0.03 moving. Datasheet: 0.05 m/s | RTK flights, with an optical reference |
 | `SatelliteJumps` fade | neo_m8n | 60 s | A guess | Longer flights with an RTK reference |
 | Delay jitter | both | 5 ms | A guess | Log with receiver time and arrival time |
 | `ionosphere` in a storm | your input | 2 to 3 | A guess | Still recording during a solar storm |

@@ -55,7 +55,7 @@ imu.apply(t, gyro=gyro, accel=accel, mag=mag, env=env)
 gnss.apply(t, position=position, velocity=velocity, env=env)
 ```
 
-| | Car | Drone (quadcopter) |
+| | Car | Drone |
 |---|---|---|
 | `load(..., vehicle=...)` | Steel body around the magnetometer; GNSS errors that change with distance driven; GNSS that keeps going for 5 s into a tunnel; RTK that is less often at its best; a more sensitive `davis346` | Values from drone flights |
 | `vehicles.car` / `vehicles.drone` | Shaking from the road ("paved", "gravel", "cobblestone" or "dirt") and the idling engine (`engine=False` for an electric car); speed bumps at the times in `bumps`; magnetic field of steel along the road | Shaking and magnetic field of the motors; the knock of touching down at `landing` |
@@ -68,20 +68,24 @@ controller in flight, 0.4 is one of the calmest in ten, and 2.5 one of the rough
 shows a drive. For another vehicle, or a mount such as `fixed`, add a name under `vehicles` in your own
 file.
 
-## Vibration and motor fields of a quadcopter on a test stand
+## Motor speed and magnetic field of a drone
 
-Measured in the INSANE motor tests, for use in `Environment`:
+`vehicles.drone` uses these, and so can you in `Environment`:
 
-| Throttle | Motor speed | Vibration, RMS per axis (m/s²) | Shaking of the gyro, RMS per axis (rad/s) | Field from motor currents |
-|---|---|---|---|---|
-| 20 % | 5,600 rpm | 2.0, 1.8, 1.7 | 0.020, 0.028, 0.010 | 1 µT |
-| 40 % | 9,000 rpm | 2.6, 5.0, 5.0 | 0.078, 0.046, 0.023 | 3 µT |
-| 60 % | 11,800 rpm | 5.7, 11, 6.6 | 0.18, 0.25, 0.065 | 7 µT |
-| 80 % | 14,000 rpm | 8.3, 17, 16 | 0.21, 0.18, 0.083 | 12 µT |
-| 100 % | 15,500 rpm | 14, 23, 24 | 0.13, 0.038, 0.10 | 14 µT |
+| Throttle | Motor speed | Field from motor currents |
+|---|---|---|
+| 20 % | 4,950 rpm | 1.4 µT |
+| 40 % | 7,000 rpm | 4 µT |
+| 60 % | 8,600 rpm | 7.4 µT |
+| 80 % | 9,900 rpm | 11.5 µT |
+| 100 % | 11,100 rpm | 16 µT |
 
-These are for a sensor fixed to the frame. `vehicles.drone` takes only the motor speed and the field from
-here, because in real flights the shaking did not follow the throttle.
+Only one row or so is measured. A [hexacopter](https://doi.org/10.5281/zenodo.7648996) (CC BY 4.0) turned its
+motors at 5,540 rpm in hover, at 25 % throttle. The other speeds follow from the thrust of a propeller,
+which grows with the square of its speed. The field is a little below that at the compasses inside six
+flight controllers, typically 9.6 µT at 56 % ([logs of ArduPilot
+drones](https://doi.org/10.5281/zenodo.11525490), CC BY 4.0), and grows with the current. A compass on a
+mast sees far less: typically 2.3 µT at 45 %, on 137 flights. Small propellers turn much faster.
 
 **Known limit:** drones differ tenfold, and steering movements are not included. For your own drone, pass
 `vibration` and `angular_vibration` with the RMS from its log. ArduPilot logs it as `VIBE`.

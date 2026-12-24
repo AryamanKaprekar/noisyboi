@@ -1,6 +1,7 @@
 """Error models, split into the three groups."""
 
 from .camera import (
+    BlackCorrection,
     Compression,
     DarkCurrent,
     DefectCorrection,
@@ -166,6 +167,7 @@ __all__ = [
     "BaseDistance",
     "Bias",
     "BiasInstability",
+    "BlackCorrection",
     "Blooming",
     "BuildingReflections",
     "BusyPixels",

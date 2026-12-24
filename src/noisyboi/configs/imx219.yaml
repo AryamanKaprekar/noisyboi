@@ -57,6 +57,7 @@ electrons:
     - ReadNoise: {sigma: 1.8 e, later: 2.5 e, spread: 0.3}         # assumed, near the IMX477
     - RowNoise: {sigma: 0.1 e, later: 0.2 e}            # assumed
     - PixelOffset: {pixels: 0.3 e, columns: 0.05 e}     # assumed
+    - BlackCorrection                                   # share of 100 % assumed
     - Digitizer: {bits: 10, black: 6.25 %}              # tuning
     - DefectCorrection: {threshold: 30 e}               # assumed
 

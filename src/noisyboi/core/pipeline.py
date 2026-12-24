@@ -44,8 +44,9 @@ class Pipeline:
         drop = {self._index(n) for n in names}
         return Pipeline(s for i, s in enumerate(self.stages) if i not in drop)
 
-    def only(self, groups: Collection[Group]) -> Pipeline:
-        return Pipeline(s for s in self.stages if s.group in groups)
+    def only(self, wanted: Collection[Group | str]) -> Pipeline:
+        """Keep the errors of these groups or with these names."""
+        return Pipeline(s for s in self.stages if s.group in wanted or s.name in wanted)
 
     def run(
         self,

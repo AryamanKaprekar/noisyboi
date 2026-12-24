@@ -40,6 +40,7 @@ class ScanContext(Context):
     rated_signal: float  # reflectivity / range^2 of the weakest return that is detected
     signal: np.ndarray  # (n,) strength of the final return, 1 is the weakest detected
     hit: np.ndarray  # (n,) False where the return isn't from the true surface
+    surface_velocity: np.ndarray | float = 0.0  # (n, 3) over the ground, sensor axes, m/s
 
     @property
     def elapsed(self) -> np.ndarray:

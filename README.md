@@ -44,7 +44,7 @@ Each page explains the sensor from scratch, shows what to pass in, and describes
 | [GNSS (GPS)](docs/gnss.md) | position, velocity | `neo_m8n`, `neo_m8p` | [15](docs/gnss.md#errors) |
 | [LiDAR](docs/lidar.md) | points of a scan | `hdl_32e`, `vlp_16`, `utm_30lx`, `hfl110`, `unitree_l2`, `aeries_i` | [27](docs/lidar.md#errors) |
 | [Radar](docs/radar.md) | objects as boxes | `ars408`, `frgen21`, `iwr6843`, `cir304` | [25](docs/radar.md#errors) |
-| [Camera](docs/camera.md) | an image, ordinary or HDR | `imx477`, `imx219`, `bfs_51s5c`, `ar0231at` | [29](docs/camera.md#errors) |
+| [Camera](docs/camera.md) | an image, ordinary or HDR | `imx477`, `imx219`, `bfs_51s5c`, `ar0231at` | [30](docs/camera.md#errors) |
 | [Thermal camera](docs/thermal-camera.md) | an image of temperatures | `boson_plus_640`, `lepton_3_5`, `pir_uc_605` | [20](docs/thermal-camera.md#errors) |
 | [Event camera](docs/event-camera.md) | images, one after the other | `evk4`, `davis346`, `genx320` | [20](docs/event-camera.md#errors) |
 
@@ -54,8 +54,10 @@ Each page explains the sensor from scratch, shows what to pass in, and describes
 |---|---|
 | Add weather, light, heat or shaking | Pass an `Environment`, such as `Environment(rain=10)`. See [surroundings](docs/surroundings.md) |
 | Put the sensor on a car or a drone | `load("bmi088", vehicle="car")` with `vehicles.car(speed=15)`. See [car or drone](docs/simulation.md#car-or-drone) |
+| Use data from CARLA | Convert it with `from_carla`. See [CARLA](docs/carla.md) |
 | Get each reading as it happens | `load("bmi088", live=True)`. See [live simulation](docs/simulation.md#live-inside-a-simulation) |
 | Describe your own sensor | Write a short [configuration file](docs/configuration.md) and `load("my_sensor.yaml")` |
+| See one error alone | `load("bmi088").only("Bias")` |
 | Make one error stronger, or remove it | Edit its line in that file. See [change any error](docs/configuration.md#change-any-error) |
 | Add an error of your own | Write a small class. See [your own physics](docs/configuration.md#your-own-physics) |
 

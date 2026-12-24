@@ -62,6 +62,7 @@ electrons:
     - ReadNoise: {sigma: 1.5 e, later: 4.5 e, spread: 0.3}          # assumed; fits > 120 dB
     - RowNoise: {sigma: 0.1 e, later: 0.3 e}            # assumed
     - PixelOffset: {pixels: 0.3 e, columns: 0.05 e}     # assumed
+    - BlackCorrection                                   # share of 100 % assumed
     - Digitizer: {bits: 12, black: 4 %}                 # datasheet; black assumed
     - DefectCorrection: {threshold: 30 e}               # assumed
 

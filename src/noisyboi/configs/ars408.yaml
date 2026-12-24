@@ -41,9 +41,9 @@ lowest_rcs: -15 dBsm          # assumed: about the weakest pedestrian on record
 
 echo:
   errors:
-    - MirrorGhosts: {loss: 3 dB}                   # assumed
-    - DoubleBounce: {vehicle_rcs: 10 dBsm}         # assumed
-    - Underbody: {loss: 20 dB, extra: 1 m}         # assumed
+    - MirrorGhosts: {loss: 15 dB}                  # ghosts, see docs/radar.md
+    - DoubleBounce: {vehicle_rcs: 0 dBsm}         # ghosts
+    - Underbody: {loss: 40 dB, extra: 1 m}         # ghosts; distance assumed
     - GroundBounce: {mirrored: 0.3}                # assumed; needs the height
     - Antenna:
         {angles: [0 deg, 9 deg, 45 deg, 60 deg], loss: [0 dB, 16 dB, 16 dB, 28 dB], height: 20 deg}

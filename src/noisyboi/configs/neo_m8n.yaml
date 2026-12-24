@@ -4,7 +4,9 @@
 #
 # Values come from the datasheet unless marked otherwise:
 #   https://www.mouser.lt/datasheet/3/3699/1/NEO_M8_FW3_DataSheet_UBX_15031086.pdf
-#   "flights"  measured on 20 drone flights with an unnamed standard receiver (INSANE dataset)
+#   "walks"    measured on 4 walks under open sky in Nantes, with two u-blox receivers
+#   "drives"   measured on 133 minutes with a u-blox M8 on two cars (comma2k19 dataset)
+#   "logs"     measured on the logs of 572 ArduPilot flights with a receiver at 5 Hz
 #   "still"    measured from 7 days of open-sky recordings in Poland, of another u-blox receiver
 #   "lab"      measured on a newer u-blox MAX-M10S fed with artificial signals
 #   "city"     measured on 39 min of car drives in Hong Kong, with four phones and two u-blox F9P
@@ -24,13 +26,13 @@ position:
   output_rate: 5 Hz
   errors:
     - Atmosphere: {sigma: [0.6 m, 1.4 m, 2.9 m], time_constant: [1.6 h, 1.6 h, 4.9 h]}   # still
-    # Vertical values and times are from the flights. The horizontal sigma brings the total to
-    # the datasheet's accuracy: half of all readings within 2.5 m.
-    - Multipath: {sigma: [1.8 m, 1.8 m, 3.7 m], time_constant: 4 min, smoothing: 0.86 s}
+    # Times are from the walks. The horizontal sigma brings the total to the datasheet's accuracy,
+    # half of all readings within 2.5 m. The vertical one makes it 2.1 times that (drives).
+    - Multipath: {sigma: [1.8 m, 1.8 m, 3.2 m], time_constant: 15 min, smoothing: 1.4 s}
     # Size from the city drives, where phones were 5 m off per horizontal axis in total. Times
     # measured with two phones on a walk between tall buildings in Nantes.
     - BuildingReflections: {sigma: [4.5 m, 4.5 m, 6.5 m], time_constant: 16 s, smoothing: 3 s}
-    - SatelliteJumps: {sigma: 0.2 m, interval: 10 min, fade: 60 s}        # flights; fade assumed
+    - SatelliteJumps: {sigma: 0.2 m, interval: 5 min, fade: 60 s}         # drives; fade assumed
     - TrackingNoise: {sigma: [0.39 m, 0.39 m, 1.1 m], time_constant: 5 min, smoothing: 10 s}   # lab
     - Bias: {offset: {sigma: 0.3 m}}                    # assumed, from maps and height references
     - Spoofing
@@ -47,14 +49,14 @@ position:
 velocity:
   output_rate: 5 Hz
   errors:
-    - TrackingNoise:                                    # flights; up from receivers on trains
+    - TrackingNoise:                                    # drives; up from receivers on trains
         sigma: [0.1 m/s, 0.1 m/s, 0.15 m/s]
-        time_constant: 0.45 s
+        time_constant: 1 s                              # logs, before take-off
     - BuildingReflections: {sigma: [0.3 m/s, 0.3 m/s, 0.3 m/s], time_constant: 1 s}   # city; up, time assumed
     - Spoofing: {rate: true}
     - SignalLoss: {limit: 50 deg, recovery: 1 s, jamming_limit: 25, start_up: 0 s}
     - OperatingLimits: {speed: 500 m/s, acceleration: 4 g}
-    # Set this to 0.9 m/s (flights) if your program gets speed and course, as in NMEA or MAVLink.
+    # Set this to 0.3 m/s (drives) if your program gets speed and course, as in NMEA or MAVLink.
     - CourseHold: {below: 0 m/s}
     - Quantization: {step: 1 mm/s}
 
@@ -62,15 +64,16 @@ velocity:
 vehicles:
   car:
     position:
-      # Fitted to 63 hours of car drives and tested on 63 others (Ford highway driving dataset).
-      Multipath: {distance: 2.7 km}
+      # Between the drives, where the error changes more slowly, and 126 hours in a car with another
+      # receiver, where it changes faster (Ford highway driving dataset).
+      Multipath: {distance: 4 km}
       BuildingReflections: {time_constant: 25 s}        # city
       # tunnel: three of six receivers kept going for 3 to 13 s, one stopped at once, two went on for
       # most of it. On a train an F9P kept going for 4 to 20 s in 15 outages. New positions came
       # 1 to 5 s after the exit. Vertical error assumed.
       SignalLoss: {coast: 5 s, recovery: 2 s, settling_error: [7 m, 7 m, 8 m], settling_time: 12 s}
     velocity:
-      TrackingNoise: {time_constant: 1 s}               # assumed; a tram's receiver: 1 to 2 s
+      TrackingNoise: {time_constant: 1.5 s}             # drives
       BuildingReflections: {time_constant: 3 s}         # city
       SignalLoss: {coast: 5 s, recovery: 2 s, rate: true}   # tunnel
 
@@ -78,5 +81,5 @@ transport:
   timestamp_jitter: 0.03 us     # satellite time is this good
   delay: 120 ms                 # ArduPilot's value for this receiver, from its flight logs
   delay_jitter: 5 ms            # assumed
-  dropout: 2 %                  # flights
-  burst: 1.1                    # flights
+  dropout: 0.3 %                # logs
+  burst: 2.5                    # logs

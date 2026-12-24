@@ -164,14 +164,23 @@ class Sensor:
         changed = replace(self.channels[channel], pipeline=pipeline)
         return replace(self, channels={**self.channels, channel: changed})
 
-    def only(self, *groups: Group) -> Sensor:
-        """Keep only some groups of errors: "intrinsic", "environment" and "system"."""
-        if unknown := set(groups) - set(GROUPS):
-            raise ValueError(f"Unknown groups {sorted(unknown)}; choose from {GROUPS}")
+    def only(self, *wanted: Group | str) -> Sensor:
+        """Keep only some errors, by name such as "Bias", or by group.
+
+        The groups are "intrinsic", "environment" and "system". "Transport" stands for the clock,
+        the delay and lost packets, which are part of "system".
+        """
+        names = {s.name for c in self.channels.values() for s in c.pipeline.stages}
+        if unknown := set(wanted) - set(GROUPS) - names - {"Transport"}:
+            raise ValueError(
+                f"Unknown {sorted(unknown)}; choose from the groups {GROUPS} or the errors of this "
+                f"sensor: {sorted(names)}"
+            )
         channels = {
-            name: replace(c, pipeline=c.pipeline.only(groups)) for name, c in self.channels.items()
+            name: replace(c, pipeline=c.pipeline.only(wanted)) for name, c in self.channels.items()
         }
-        transport = self.transport if "system" in groups else Transport()
+        keep = "system" in wanted or "Transport" in wanted
+        transport = self.transport if keep else Transport()
         return replace(self, channels=channels, transport=transport)
 
     def check(self, clean: Mapping[str, np.ndarray]) -> None:

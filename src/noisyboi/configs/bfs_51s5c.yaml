@@ -55,6 +55,7 @@ electrons:
     - ReadNoise: {sigma: 2.45 e, spread: 0.3}           # EMVA; spread assumed
     - RowNoise: {sigma: 0.2 e}                          # assumed
     - PixelOffset: {pixels: 0.5 e, columns: 0.1 e}      # assumed, below Pregius
+    - BlackCorrection                                   # share of 100 % assumed
     - Digitizer: {bits: 12, black: 1 %}                 # EMVA; black assumed
     - DefectCorrection: {threshold: 30 e}               # assumed
 

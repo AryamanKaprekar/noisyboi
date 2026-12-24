@@ -18,6 +18,7 @@ from ..core.sensor import Channel, ChannelResult, ChannelSpec, Result, Sensor
 from ..errors.environment import AngularVibration, ThermalHysteresis, Vibration
 from ..errors.gnss import _WanderingError
 from ..errors.intrinsic import BiasInstability, RandomWalk, WhiteNoise
+from ..errors.lidar import Detection
 from ..errors.system import Bandwidth
 from .patterns import (
     Beams,
@@ -192,6 +193,7 @@ class LiDAR(Sensor):
         ring: ArrayLike | None = None,
         velocity: ArrayLike | None = None,
         turn_rate: ArrayLike | None = None,
+        velocities: ArrayLike | None = None,
         behind: Surfaces | Sequence[Surfaces] = (),
         env: Environment | None = None,
         seed: int | None = None,
@@ -202,8 +204,9 @@ class LiDAR(Sensor):
         of every point. ``points`` has shape (n, 3), in m, with x forward, y left and z up from
         the sensor. Everything else is optional, with one row per point:
 
-        - ``reflectivity`` of the surface: 0 black, 1 white, above 1 for reflectors
-        - ``incidence``: angle between the beam and the surface normal, in rad
+        - ``reflectivity`` of the surface: 0 black, 1 white, hundreds for traffic signs
+        - ``incidence``: angle between the beam and the surface normal, in rad. If you don't have
+          it, ``estimate_incidence`` works it out from the points.
         - ``directions``: where each beam points. With it, ``points`` may be NaN for beams that
           hit nothing, so that rain and glare can show up there.
         - ``speed`` away from the sensor in m/s, if the LiDAR measures it. Without it, everything
@@ -212,7 +215,9 @@ class LiDAR(Sensor):
 
         ``velocity`` (m/s) and ``turn_rate`` (rad/s) are the sensor's own motion, along its axes.
         Pass them if all your points were taken at one instant, as in most simulators, to add the
-        distortion of a real scan. Pass one scan at a time then.
+        distortion of a real scan. Pass one scan at a time then. ``velocities`` has shape (n, 3),
+        for surfaces that move themselves, such as other cars: their speed over the ground, along
+        the same axes. Points on your own vehicle move along with ``velocity``.
 
         ``behind`` says what else the beams reach, through glass or by way of a mirror. Weaker
         returns lose against stronger ones, unless the LiDAR reports several.
@@ -226,14 +231,22 @@ class LiDAR(Sensor):
             raise ValueError(f"points must have shape (n, 3), got {points.shape}")
         n = len(points)
         distance, direction = _split(points, directions)
-        t, since_start = self._times(t, direction, velocity is not None or turn_rate is not None)
+        moving = any(x is not None for x in (velocity, turn_rate, velocities))
+        t, since_start = self._times(t, direction, moving)
+        if incidence is None and self._needs_incidence and not np.all(np.isnan(distance)):
+            warnings.warn(
+                "Without incidence, every surface counts as facing the sensor, so slanted ones "
+                "such as the road return too much. Pass incidence, or get it from "
+                "noisyboi.estimate_incidence(points)",
+                stacklevel=2,
+            )
         bounce = _column(reflectivity, "reflectivity", n, _TYPICAL_REFLECTIVITY, distance)
         slant = _column(incidence, "incidence", n, np.nan, distance)
         if np.nanmax(slant, initial=0) > np.pi / 2 + 1e-6 or np.nanmin(slant, initial=0) < 0:
             raise ValueError("incidence must be between 0 and pi/2 rad (90 degrees)")
         if np.nanmin(bounce, initial=0) < 0:
             raise ValueError("reflectivity cannot be negative")
-        if np.nanmax(bounce, initial=0) > 1000:
+        if np.nanmax(bounce, initial=0) > 3000:  # the best sheeting for signs has about 2200
             warnings.warn("reflectivity should be a fraction: 1 is a white surface", stacklevel=2)
         elevation = np.arcsin(np.clip(direction[:, 2], -1, 1))
         tilt = elevation.max(initial=-np.inf) - elevation.min(initial=np.inf)
@@ -243,6 +256,14 @@ class LiDAR(Sensor):
             raise ValueError("Only a LiDAR with fourth_dimension: speed measures speed")
 
         own_velocity = _vector(velocity, "velocity")
+        surface = np.zeros((n, 3))
+        if velocities is not None:
+            surface = np.asarray(velocities, dtype=float)
+            if surface.shape != (n, 3):
+                raise ValueError(f"velocities must have shape ({n}, 3), got {surface.shape}")
+            if not np.all(np.isfinite(surface[~np.isnan(distance)])):
+                raise ValueError("velocities contains NaN or infinity")
+            surface = np.nan_to_num(surface)
         rated = self.rated_reflectivity / self.rated_range**2
         with np.errstate(divide="ignore"):
             strength = bounce * np.cos(np.nan_to_num(slant)) / distance**2 / rated
@@ -259,19 +280,21 @@ class LiDAR(Sensor):
             distance=distance,
             reflectivity=np.where(hits, bounce, 0),
             incidence=slant,
-            ring=self._rings(ring, elevation),
+            ring=self._rings(ring, elevation, distance),
             since_start=since_start,
             velocity=own_velocity,
             turn_rate=_vector(turn_rate, "turn_rate"),
-            moving=velocity is not None or turn_rate is not None,
+            moving=moving,
             rated_signal=rated,
             signal=np.where(hits, strength, 0),
             hit=hits,
+            surface_velocity=surface,
         )
         behind = [behind] if isinstance(behind, Surfaces) else list(behind)
         away = np.full(n, np.nan)
         if self.measures_speed:
-            away = ctx.passing_speed if speed is None else _column(speed, "speed", n, 0, distance)
+            away = ctx.passing_speed + np.sum(direction * surface, axis=1)
+            away = away if speed is None else _column(speed, "speed", n, 0, distance)
             away = np.where(hits, away, 0)
 
         clean = {}
@@ -421,7 +444,14 @@ class LiDAR(Sensor):
                 raise ValueError("Pass one scan at a time when you give velocity or turn_rate")
         return t, since_start
 
-    def _rings(self, ring: ArrayLike | None, elevation: np.ndarray) -> np.ndarray:
+    @property
+    def _needs_incidence(self) -> bool:
+        stages = self.channels.get("echo", Channel()).pipeline.stages
+        return any(isinstance(stage, Detection) for stage in stages)
+
+    def _rings(
+        self, ring: ArrayLike | None, elevation: np.ndarray, distance: np.ndarray
+    ) -> np.ndarray:
         if ring is not None:
             ring = np.asarray(ring)
             if ring.shape != elevation.shape or np.any(ring < 0) or np.any(ring != ring.round()):
@@ -429,7 +459,111 @@ class LiDAR(Sensor):
             return ring.astype(int)
         if self.pattern is None:
             return rings_by_elevation(elevation)
-        return self.pattern.rings(elevation)
+        ring = self.pattern.rings(elevation)
+        if isinstance(self.pattern, Rings) and self.pattern.lasers > 1:
+            self._check_lasers(ring, elevation, distance)
+        return ring
+
+    def _check_lasers(self, ring: np.ndarray, elevation: np.ndarray, distance: np.ndarray) -> None:
+        """Warn if points of several lasers end up in one ring."""
+        far = distance > 10  # closer ones can be off because their coordinates were rounded
+        if far.sum() < 100:
+            return
+        ring, elevation = ring[far], elevation[far]
+        order = np.lexsort((elevation, ring))
+        ring, elevation = ring[order], elevation[order]
+        first, size = np.unique(ring, return_index=True, return_counts=True)[1:]
+        middle = np.repeat(elevation[first + size // 2], size)
+        apart = np.median(np.diff(np.sort(np.atleast_1d(self.pattern.elevations))))
+        if np.mean(np.abs(elevation - middle)) > 0.1 * apart:
+            warnings.warn(
+                f"The points come from other lasers than the {self.pattern.lasers} of "
+                f"{self.name or 'this LiDAR'}, so several share one laser and its offset. Pass "
+                "ring, or give the LiDAR your lasers with dataclasses.replace(lidar, "
+                "pattern=Rings(...))",
+                stacklevel=4,
+            )
+
+
+def estimate_incidence(points: ArrayLike, ring: ArrayLike | None = None) -> np.ndarray:
+    """Angle in rad between each beam and the surface it hits, from the points beside it.
+
+    For simulators that don't give the angle. ``points`` is one clean scan of shape (n, 3), as
+    seen from the sensor. ``ring`` is the number of the laser of each point, by default from its
+    elevation, in steps of 0.2 degrees. Pass it if your lasers are closer together, and pass the
+    rows of a flash LiDAR in the same way.
+
+    Two points in the ring and one in the ring above or below make up the surface. A scan with a
+    single ring takes all surfaces as upright. Points without neighbors count as facing the
+    sensor, and NaN stays NaN. At the edges of objects the angle can be wrong.
+    """
+    points = np.asarray(points, dtype=float)
+    if points.ndim != 2 or points.shape[1] != 3:
+        raise ValueError(f"points must have shape (n, 3), got {points.shape}")
+    out = np.full(len(points), np.nan)
+    distance = np.linalg.norm(points, axis=1)
+    known = np.flatnonzero(np.isfinite(distance) & (distance > 0))
+    if not len(known):
+        return out
+    points, distance = points[known], distance[known]
+    elevation = np.arcsin(np.clip(points[:, 2] / distance, -1, 1))
+    if ring is None:
+        ring = rings_by_elevation(elevation)
+    else:
+        ring = np.asarray(ring)
+        if ring.shape != out.shape:
+            raise ValueError(f"ring must have shape ({len(out)},), got {ring.shape}")
+        ring = ring[known]
+    # Number the rings from the lowest to the highest.
+    ring = np.unique(ring, return_inverse=True)[1].reshape(-1)
+    count = np.bincount(ring)
+    height = np.bincount(ring, elevation) / count
+    ring = np.argsort(np.argsort(height))[ring]
+    azimuth = np.arctan2(points[:, 1], points[:, 0])
+    order = np.lexsort((azimuth, ring))
+    points, ring, azimuth = points[order], ring[order], azimuth[order]
+    lasers = len(count)
+    ends = np.r_[0, np.cumsum(np.bincount(ring, minlength=lasers))]
+
+    def beside(shift: int, off: int) -> tuple[np.ndarray, np.ndarray]:
+        """The step to a point ``shift`` rings up, and its length, infinite if there is none."""
+        step, long = np.zeros_like(points), np.full(len(points), np.inf)
+        for r in range(max(0, -shift), min(lasers, lasers - shift)):
+            own = np.arange(ends[r], ends[r + 1])
+            first, n = ends[r + shift], ends[r + shift + 1] - ends[r + shift]
+            if n <= abs(off):
+                continue
+            if off:  # the next one in the same ring
+                other = first + (own - first + off) % n
+            else:  # the closest one in another ring
+                after = np.searchsorted(azimuth[first : first + n], azimuth[own])
+                pair = first + np.stack([after - 1, after]) % n
+                turn = np.abs((azimuth[pair] - azimuth[own] + np.pi) % (2 * np.pi) - np.pi)
+                other = pair[np.argmin(turn, axis=0), np.arange(len(own))]
+            turn = np.abs((azimuth[other] - azimuth[own] + np.pi) % (2 * np.pi) - np.pi)
+            step[own] = points[other] - points[own]
+            near = turn < math.radians(3)
+            long[own] = np.where(near, np.linalg.norm(step[own], axis=1), np.inf)
+        long[long == 0] = np.inf
+        return step, long
+
+    def shorter(a, b) -> tuple[np.ndarray, np.ndarray]:
+        """The closer neighbor is the one more likely to be on the same surface."""
+        closer = a[1] <= b[1]
+        return np.where(closer[:, None], a[0], b[0]), np.isfinite(np.minimum(a[1], b[1]))
+
+    along, has_along = shorter(beside(0, -1), beside(0, 1))
+    if lasers == 1:
+        across, has_across = np.broadcast_to([0.0, 0.0, 1.0], points.shape), has_along
+    else:
+        across, has_across = shorter(beside(-1, 0), beside(1, 0))
+    normal = np.cross(along, across)
+    size = np.linalg.norm(normal, axis=1) * np.linalg.norm(points, axis=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cosine = np.abs(np.sum(normal * points, axis=1)) / size
+    found = has_along & has_across & (size > 0)
+    out[known[order]] = np.where(found, np.arccos(np.clip(cosine, 0, 1)), 0.0)
+    return out
 
 
 def _strongest(echo: np.ndarray, gap: float) -> tuple[np.ndarray, np.ndarray]:
@@ -461,7 +595,9 @@ def _source(
     incidence[beside] = np.nan
     distance[beside] = echo[beside, 0]
     solid |= beside
-    return replace(ctx, signal=echo[:, 1], hit=solid, distance=distance, incidence=incidence), hit
+    moves = np.where(hit[:, None], ctx.surface_velocity, 0)
+    seen = {"distance": distance, "incidence": incidence, "surface_velocity": moves}
+    return replace(ctx, signal=echo[:, 1], hit=solid, **seen), hit
 
 
 def _split(points: np.ndarray, directions: ArrayLike | None) -> tuple[np.ndarray, np.ndarray]:

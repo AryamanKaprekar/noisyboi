@@ -1,4 +1,5 @@
 import dataclasses
+import warnings
 
 import numpy as np
 import pytest
@@ -101,8 +102,26 @@ def test_only_keeps_the_chosen_groups():
     kept = imu.only("intrinsic")
     assert {s.group for c in kept.channels.values() for s in c.pipeline.stages} == {"intrinsic"}
     assert kept.transport == Transport() and imu.only("system").transport.delay == 1
-    with pytest.raises(ValueError, match="Unknown groups"):
+    with pytest.raises(ValueError, match="Unknown"):
         imu.only("weather")
+
+
+def test_only_keeps_errors_by_name():
+    imu = dataclasses.replace(load(), transport=Transport(delay=1))
+    kept = imu.only("Bias", "WhiteNoise")
+    names = {s.name for c in kept.channels.values() for s in c.pipeline.stages}
+    assert names == {"Bias", "WhiteNoise"} and kept.transport == Transport()
+    assert imu.only("Bias", "Transport").transport.delay == 1
+
+
+def test_a_series_on_another_clock_warns():
+    env = Environment(temperature=Series([0, 10], [20, 40]))
+    with pytest.warns(UserWarning, match="same clock"):
+        env.sample(np.array([1800.0, 1801.0]), 0)["temperature"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        env.sample(np.array([5.0, 15.0]), 0)["temperature"]
+        env.sample(np.array([12.0]), 0)["temperature"]
 
 
 def test_channels_can_have_their_own_rates(data):

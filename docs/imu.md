@@ -17,7 +17,7 @@ below look harmless and still matter.
 from noisyboi import Environment, MotorVibration, load
 
 imu = load("adis16448")
-env = Environment(temperature=40, vibration=MotorVibration(rpm=9000, rms=[2.6, 5, 5]))
+env = Environment(temperature=40, vibration=MotorVibration(rpm=7000, rms=[5, 5.5, 8.5]))
 noisy = imu.apply(t, gyro=gyro, accel=accel, mag=mag, env=env, seed=1)
 noisy.gyro.values, noisy.accel.values, noisy.mag.values
 ```
@@ -318,7 +318,7 @@ motors start and goes when they stop. It needs `Environment`: set `vibration`.
 
 ```yaml
 # adis16448, gyro
-- VibrationRectification: {coefficient: {sigma: 0.001 deg/s/g/g}}
+- VibrationRectification: {coefficient: {sigma: 0.0005 deg/s/g/g}}
 ```
 
 - `coefficient`: the offset for each g² of shaking.
@@ -362,7 +362,7 @@ hours.
 
 ```yaml
 # adis16448, gyro
-- RandomWalk: {coefficient: 1.2 deg/h/s/sqrt(Hz)}
+- RandomWalk: {coefficient: 0.25 deg/h/s/sqrt(Hz)}
 ```
 
 - `coefficient`: its strength, the rate random walk in datasheets.
@@ -461,7 +461,7 @@ too, but they draw an ellipse.
 
 ```yaml
 # adis16448, mag
-- SoftIron: {distortion: {sigma: 2.5 %}}
+- SoftIron: {distortion: {sigma: 3 %}}
 ```
 
 - `distortion`: how much the field changes, as a fraction. A 3 x 3 matrix works too.
@@ -475,7 +475,7 @@ circle is then off centre. Calibrating a compass means measuring this and `SoftI
 
 ```yaml
 # adis16448, mag
-- HardIron: {offset: {sigma: 15 uT}}
+- HardIron: {offset: {sigma: 10 uT}}
 ```
 
 - `offset`: the added field.
@@ -519,11 +519,11 @@ times from 1 second to 4 hours. The effect of temperature came out within 10 % i
 limits. The live GNSS errors have the same size and speed as those for a recording, and so does the
 shaking. How many steps you pass at once makes no difference.
 
-**Vibration: partly checked.** Motor tests from the
-[INSANE dataset](https://aau.at/en/?p=483334) shaped `MotorVibration`, and showed that a sensor
-clips before it filters. At full throttle one real accelerometer lost about 60 % of gravity this
-way. The model does the same, but the vibration at that sensor was not recorded, so the amount
-could not be checked.
+**Motor speeds: measured on one drone.** `MotorVibration` spreads the shaking around the motor speed, a
+little less than on a [hexacopter](https://doi.org/10.5281/zenodo.7648996) (CC BY 4.0). Its six motors differed
+by about 10 % in hover, and each wandered by about 5 % within 0.6 s. That drone logged too slowly to show
+two and three times the motor speed, so the strength of those is assumed. The model clips before it filters,
+as real chips do, so heavy shaking can hide part of gravity. No open recording was found to check how much.
 
 **Drone vibration: measured on 55 drones.** Flight controllers with ArduPilot log how hard they shake
 ([106 flights](https://doi.org/10.5281/zenodo.11525490), CC BY 4.0). The median drone shook by 7.4, 8.4
@@ -542,25 +542,33 @@ which is a `strength` of about 0.3.
 accelerometer bias that is about 0.2 mg different when heating than when cooling. Both halves of the
 recording agree on this for two of the three accelerometer axes.
 
-**Road vibration: measured on seven cars, which differ a lot.** `vehicles.car` is set a little below
-the typical car: an SUV over 150 km ([Boreas Road Trip](https://registry.opendata.aws/boreas/),
-CC BY 4.0), one car in [TwinIMU](https://doi.org/10.5281/zenodo.24505925), a one-minute sample from
-[comma2k19](https://github.com/commaai/comma2k19), and the dashboards of three cars over nine drives in
-Brazil ([PVS](https://www.kaggle.com/jefmenegazzo/pvs-passive-vehicular-sensors-datasets), Menegazzo
-and von Wangenheim). On paved roads the up and down shaking of these cars was 0.29 to 1.0 m/s², and
-`road="paved"` gives 0.45. Cobblestones and dirt shook the dashboards three to five times as much as
-asphalt. PVS stops at 50 Hz, so faster shaking comes from the first two cars. The seventh, a roof
-rack full of sensors on the UrbanNav car (see [GNSS](gnss.md#how-close-is-it-to-a-real-sensor)), shook more than twice as much, mostly
+**Road vibration: measured on 16 cars for paved roads.** `vehicles.car` is set a little below the
+typical one. Twelve small and medium cars drove 20 laps each with a sensor on the dashboard
+([JRC recordings](https://doi.org/10.5281/zenodo.4046765), Baldini et al., CC BY 4.0). They shook by 0.39,
+0.28 and 0.59 m/s² (forward, left, up; medians). The others were an SUV over 150 km
+([Boreas Road Trip](https://registry.opendata.aws/boreas/), CC BY 4.0), one car in
+[TwinIMU](https://doi.org/10.5281/zenodo.24505925), and two in
+[comma2k19](https://github.com/commaai/comma2k19) (MIT). Up and down shaking was 0.33 to 0.67 m/s², and
+`road="paved"` gives 0.43. Shaking above 30 Hz comes from the last four cars only. A roof
+rack full of sensors on the UrbanNav car (see [GNSS](gnss.md#how-close-is-it-to-a-real-sensor)) shook more than twice as much, mostly
 at 15 Hz. Use `RoadVibration(..., strength=...)` for a mount like that.
 
-**Magnetometer in a car: roughly checked.** On the dashboards of the three PVS cars the offset was
-about 15 µT per horizontal axis, including that of the sensor's own electronics, and the field along
-the road varied by about 1.2 µT. In two race cars and two phones the horizontal offset was 3 to
-96 µT. Next to the front suspension it varied by tens of µT, so keep a magnetometer away from there.
+**Other roads: assumed.** No open recording of a car on a road noted as gravel, cobblestone or dirt was
+found. `gravel` is twice paved, as the SUV's roughest stretch shook it 2.5 times as much. `cobblestone`
+is 2.1 times paved, since car seats on cobblestones [shook 2.1 times as much](https://www.mdpi.com/2076-3417/12/8/4033)
+as on a motorway. `dirt` is 3 times paved: poor dirt roads are [about four times as
+rough](https://documents1.worldbank.org/curated/en/851131468160775725/pdf/multi-page.pdf), but people drive
+slower on them. A bad road can easily be twice as rough as these. Pass your own numbers as `road` if you
+have them.
 
-**Speed bumps: measured.** The three PVS cars crossed 120 of them at about 5 m/s. The dashboard shook
-with peaks of 4.1, 2.3 and 4.3 m/s² (forward, left, up; medians), and `bumps` gives a little less. An
-SUV with its dampers off reached 10 m/s² at the same speed
+**Magnetometer in a car: roughly checked.** The field along the road varied by about 0.6, 0.6 and
+1.0 µT on the twelve dashboards, and by 0.5 to 6 µT, typically 1.2, in race cars
+([recordings](https://doi.org/10.5281/zenodo.24283333), CC BY 4.0), over about a second. The offset in the race
+cars was 1 to 65 µT per axis, typically 14.
+
+**Speed bumps: measured on the twelve cars.** Over three different bumps the dashboards shook with peaks of
+6.5, 1.5 and 10 m/s² (forward, left, up; medians) and nodded by 0.2 rad/s, below 30 Hz. `bumps` gives
+about 10 % less. An SUV with its dampers off also reached 10 m/s², at 5 m/s
 ([recording](https://doi.org/10.5281/zenodo.15210920), CC BY 4.0).
 
 **Landings: measured on one drone.** In eight normal landings of a hexacopter
@@ -569,10 +577,8 @@ SUV with its dampers off reached 10 m/s² at the same speed
 these, so the real peaks are higher. No open recording of a hard landing was found; for one, use
 `landing=vehicles.Landing(time, peak=...)`. The turning during a landing is not included.
 
-**The default IMU: noise checked on real ones.** Four short recordings of an ADIS16448
-([rio](https://github.com/christopherdoer/rio)) had white noise of 0.008 to 0.015 deg/s/√Hz and 0.20 to
-0.29 mg/√Hz, against 0.0135 and 0.23 in the file. Its slow drift is still unchecked, because no long
-still recording was found.
+**The default IMU: from its datasheet.** No open recording of a still ADIS16448 was found, so its slow
+drift is an estimate from another sensor.
 
 **Scale and misalignment: a few sensors.** 100 LSM6DSR accelerometers read 0.4 % low to 1.7 % high
 ([Polytechnic of Turin](https://iris.polito.it/retrieve/handle/11583/2987064/700370)), which fits the
@@ -595,10 +601,10 @@ likely too small than too large. If you have a recording from the last column, p
 | Error | Files | Value | Where it comes from | What would settle it |
 |---|---|---|---|---|
 | `BiasInstability` | bmi088 | 5 deg/h, 40 µg | BMI160: 5.7 to 13.4 deg/h, 32 to 75 µg | Sensor lying still for 3 hours or more |
-| | adis16448 mag | 0.1 mgauss | Under 0.1 mgauss total drift on a drone's magnetometer | Same, away from people and metal |
-| `RandomWalk` | adis16448 | 1.2 deg/h/√s, 0.025 mg/√s | ADIS16405, median of six: 1.5 and 0.031 | Still for 10 hours or more |
+| | adis16448 mag | 0.05 mgauss | [RM3100 lying still for months](https://doi.org/10.5281/zenodo.7814818): under 0.08 mgauss on the quietest nights | Same, away from people and metal |
+| `RandomWalk` | adis16448 | 0.25 deg/h/√s, 0.015 mg/√s | BMI160, scaled by the in-run stability of both. An older sensor of the family may drift several times faster | Still for 10 hours or more |
 | | bmi088 | 0.08 deg/h/√s, 1.5 µg/√s | BMI160: 0.1 and 1.4 to 3.2 | Same |
-| | adis16448 mag | 3 µgauss/√s | The same drone magnetometer | Same |
+| | adis16448 mag | 1 µgauss/√s | The same RM3100: under 1.6 | Same |
 | `Ramp` | all | 0.1 to 0.2 deg/h per hour, 5 µg/h (accel of bmi160 is measured) | BMI160: 0.05 to 0.4 deg/h per hour, 9 to 12 µg/h | Still for days, with temperature logged |
 | | adis16448 mag | 0.01 mgauss/h | A guess | Same |
 | `TemperatureCurve` | adis16448, bmi088 | At 60 °C, a tenth to a quarter of the straight-line effect | BMI160, scaled down | Still in an oven, over the full temperature range |
@@ -606,28 +612,27 @@ likely too small than too large. If you have a recording from the last column, p
 | `WarmUp` | all | The effect of 2 °C, fading over 15 minutes | LSM6DSO16IS warmed by 2.4 to 2.8 °C after power-on | Still, recorded from a cold start |
 | `ScaleAsymmetry` | all | 0.05 % | LSM6DSO16IS gyro against a better one: 0.06 % | Turntable, both directions |
 | `SizeEffect` | all | 1 mm | Size of the chips | Fast spinning on a turntable |
-| `VibrationRectification` | all | 0.001 deg/s/g², 0.5 mg/g² | LSM9DS1 on a drone: up to 0.0075 and 1 to 7. [MPU-9250 on a shaker](https://doi.org/10.5281/zenodo.3885131), along one axis: under 0.0001 and 0.1 | The same sensor on a shaker table, along all axes |
+| `VibrationRectification` | all | 0.0005 deg/s/g², 1 mg/g² | Datasheets of [three gyros](https://www.analog.com/en/resources/technical-articles/gyro-mechanical-performance.html): 0.0001 to 0.005. [ADXL355](https://www.analog.com/media/en/technical-documentation/data-sheets/adxl354_adxl355.pdf): under 64 mg/g². [MPU-9250 on a shaker](https://doi.org/10.5281/zenodo.3885131), along one axis: under 0.0001 and 0.1 | The same sensor on a shaker table, along all axes |
 | `SupplyBias` | bmi088 accel, bmi160 | 2 mg/V, 0.03 deg/s/V | Datasheets of the other two sensors | Still, while the supply voltage changes |
 | `SupplyScale` | adis16448, bmi088 accel | 0.01 %/V | BMI160 datasheet | Turntable, while the supply voltage changes |
 | `ScaleFactor` | bmi088 accel | 0.5 % | 100 LSM6DSR: 0.4 % low to 1.7 % high; BMI160 datasheet: 1.3 % | Still, resting on each of its six sides |
 | `FrameMisalignment` | gyro of bmi088, bmi160 | 0.4°, 0.15° | Accelerometer in the same chip: 0.5°, 0.17° | Turntable, about each axis |
-| `HardIron`, `SoftIron` for a car | adis16448 | 20 µT, 3.5 % | Horizontal offset, two race cars and two phones: 3 to 96 µT, typically 33; 2 to 17 % on most. Three PVS cars: about 15 µT per axis; 2 to 17 % on most | The same, for your own car |
-| Magnetic field along the road | `vehicles.car` | 1.5 µT, changing over 5 s | Race cars and phones: 2 to 3 µT. PVS: 1.2 µT | Magnetometer on a car, with a reference for its heading |
+| `HardIron`, `SoftIron` for a car | adis16448 | 15 µT, 3 % | Race cars: 1 to 65 µT per axis, typically 14. The distortion is that of a drone | The same, for your own car |
+| Magnetic field along the road | `vehicles.car` | 1 µT, changing over 1 s | Twelve dashboards on a quiet road: 0.6 to 1.0 µT. Race cars: 1.2 µT | Magnetometer on a car in a city, with a reference for its heading |
 | Sideways part of a landing | `vehicles.drone` | Up to a third of the knock | A guess | Landings, with the IMU fixed to the frame |
-| Gravel road | `vehicles.car` | 0.7 to 0.9 m/s² | About twice paved, as on one SUV, where gravel and tarmac could not be told apart | IMU in several cars on a road noted as gravel |
-| `HardIron`, `SoftIron` for a drone | adis16448 | 15 µT, 2.5 % | Four drone magnetometers: 18 µT, 2.9 % | Your own vehicle, turned in all directions |
-| Timestamp jitter, lost packets | all | 0.02 ms, 0.1 % | PX4 flight controller: 0.005 ms, 0.35 %. Raspberry Pi: 0.14 ms, 6 % | A log of your own system |
+| Gravel, cobblestone and dirt roads | `vehicles.car` | 2, 2.1 and 3 times paved | See above | IMU in several cars on roads of a known kind |
+| Second and third harmonic | `MotorVibration` | 0.3 and 0.1 of the first | A guess | IMU log of a drone at 1 kHz or more, with its motor speeds |
+| `HardIron`, `SoftIron` for a drone | adis16448 | 10 µT, 3 % | Settings of 756 compasses in [ArduPilot logs](https://doi.org/10.5281/zenodo.11525490): typically 6 to 12 µT per axis, 5 % and 2 % | Your own vehicle, turned in all directions |
+| Timestamp jitter, lost packets | all | 0.02 ms, 0.1 % | [TwinIMU](https://doi.org/10.5281/zenodo.24505925)'s logger: 0.002 ms, none. Log of a [hexacopter](https://doi.org/10.5281/zenodo.7648996): 0.3 ms, 8 % | A log of your own system |
 | Clock drift | all | 10 ppm | Quartz clocks are usually sold as within 20 ppm | Same, against a GPS clock |
 | Clock offset, delay | all | 1 ms, 1 ms ± 0.1 ms | A guess | Same, with a trigger signal |
 
-Sources: BMI160 from TUM VI; drones and the LSM9DS1 from INSANE; LSM6DSO16IS from
-[TwinIMU](https://doi.org/10.5281/zenodo.24505925) (Tognocchi et al., CC BY 4.0); ADIS16405 from
-[imudata](https://github.com/SMAC-Group/imudata).
+Sources: BMI160 from TUM VI; LSM6DSO16IS from
+[TwinIMU](https://doi.org/10.5281/zenodo.24505925) (Tognocchi et al., CC BY 4.0).
 
 ### Left out of the IMU
 
-- **Spikes.** There were none above 6 sigma in 10 million still samples from three sensors. A fourth
-  had some on one axis, up to 9 sigma.
+- **Spikes**, single readings that are far off. They depend on the wiring more than on the sensor.
 - **Magnetometer hysteresis**, too small to notice in the Earth's field.
 - **Ageing, humidity and loud sound**, which can shift the bias, and lasting shifts after a hard
   knock. No recording was found to model them.

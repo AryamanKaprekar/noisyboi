@@ -375,8 +375,9 @@ class Interference(Stage):
 class Blooming(Stage):
     """Reflectors such as traffic signs spill light into nearby beams, which then see them too.
 
-    It applies to surfaces with a reflectivity ``above`` 1. Beams within ``angle`` receive up to
-    ``leak`` of the reflector's return, less towards the edge.
+    It applies to surfaces with a reflectivity ``above`` 1; new traffic signs have 200 to
+    2000. Beams within ``angle`` receive up to ``leak`` of the reflector's return, less towards the
+    edge.
     """
 
     group = "environment"
@@ -633,7 +634,8 @@ class RangeLimits(Stage):
 class MotionDistortion(Stage):
     """The sensor moves during a scan, but reports all points as if it had stood still.
 
-    It needs the ``velocity`` or ``turn_rate`` of the sensor, and does nothing without them.
+    It needs the ``velocity`` or ``turn_rate`` of the sensor, or the ``velocities`` of the points,
+    and does nothing without them.
     """
 
     group = "system"
@@ -642,7 +644,8 @@ class MotionDistortion(Stage):
         if not ctx.moving:
             return x
         turned = Rotation.from_rotvec(ctx.since_start[:, None] * ctx.turn_rate)
-        moved = turned.inv().apply(x - ctx.since_start[:, None] * ctx.velocity)
+        passed = ctx.since_start[:, None] * (ctx.surface_velocity - ctx.velocity)
+        moved = turned.inv().apply(x + passed)
         # Rain and glare are measured where the sensor is now, so they don't move.
         return np.where(ctx.hit[:, None], moved, x)
 

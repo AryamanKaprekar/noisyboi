@@ -15,15 +15,18 @@ from noisyboi import (
     Pattern,
     Pipeline,
     RandomVibration,
+    Rings,
     Series,
     Stage,
     Transport,
     builtin_configs,
+    estimate_incidence,
     load,
     parse,
     vehicles,
 )
 from noisyboi.errors import (
+    Bias,
     Blooming,
     Detection,
     Dust,
@@ -259,20 +262,16 @@ def test_puddles_hide_wet_ground_but_not_walls():
     np.testing.assert_array_equal(left(80, t=5), ground)  # the puddles stay in place
 
 
-def test_range_noise_matches_real_hdl_32e():
-    """Four sensors on a parked car, from the Ford Multi-AV dataset: noise of the steadier
-    still points (lower quartile and median), by strength of the return. 1 is the weakest
-    detected, taking intensity as reflectivity."""
-    strength = np.array([5.7, 11.3, 45, 360, 720])
-    lowest, highest = np.array([[8.1, 5.8, 4.6, 3.5, 3.2], [9.6, 6.9, 6.5, 5.0, 4.8]]) / 1000
+def test_range_noise_matches_published_hdl_32e():
+    """Two sensors in front of flat walls at 2 to 10 m (arXiv 1912.01297): each laser varied by 1.7
+    to 3.4 mm around a straight line, and less than the datasheet's 2 cm at 25 m."""
     sensor = load("hdl_32e")
     noise = [s for s in sensor.channels["range"].pipeline.stages if s.name == "EchoNoise"][0]
     sensor = lidar(rated=(100, 0.2), range=noise)
-    for s, low, high in zip(strength, lowest, highest, strict=True):
-        points = 100 / np.sqrt(s) * beams()
-        out = sensor.apply(0, points, reflectivity=np.full(20_000, 0.2), seed=0)
-        spread = np.linalg.norm(out.points.values, axis=1).std()
-        assert 0.95 * low < spread < 1.05 * high
+    for distance, low, high in ((2, 1.7, 3.4), (10, 1.7, 3.4), (25, 2, 20)):
+        out = sensor.apply(0, distance * beams(), reflectivity=np.full(20_000, 0.5), seed=0)
+        spread = 1000 * np.linalg.norm(out.points.values, axis=1).std()
+        assert low < spread < high
 
 
 def test_aeva_noise_stays_just_below_a_real_one():
@@ -288,13 +287,14 @@ def test_aeva_noise_stays_just_below_a_real_one():
         assert 0.6 * speeds < np.nanstd(out.speed.values) < speeds
 
 
-def test_intensity_noise_matches_real_hdl_32e():
-    """The same four sensors on strong returns: 0.45 to 0.66 steps at an intensity of about 11, and
-    1.04 to 1.46 at about 38. Dark surfaces of about 5 stayed below 0.2."""
-    sensor = replace(load("hdl_32e"), transport=Transport()).only("intrinsic", "system")
-    for value, low, high in ((0.05, 0, 0.35), (0.11, 0.3, 0.66), (0.38, 0.8, 1.46)):
-        out = sensor.apply(9999, 5 * beams(), reflectivity=np.full(20_000, value), seed=0)
-        assert low < 100 * np.nanstd(out.intensity.values) < high
+def test_intensity_noise_grows_for_weak_returns_like_a_real_one():
+    """A still Ouster OS1-64: 2 % of the value on its strongest returns, and 27 % on its weakest."""
+    noise = [s for s in load("hdl_32e").pipeline("intensity").stages if s.name == "EchoNoise"][0]
+    sensor = lidar(rated=(100, 0.2), intensity=noise)
+    for distance, low, high in ((5, 0.018, 0.03), (95, 0.15, 0.27)):
+        out = sensor.apply(0, distance * beams(), reflectivity=np.full(20_000, 0.2), seed=0)
+        share = np.nanstd(out.intensity.values) / np.nanmean(out.intensity.values)
+        assert low < share < high
 
 
 @pytest.mark.parametrize("name", LIDARS)
@@ -700,8 +700,8 @@ def test_l2_arcs_pass_the_zenith_and_dip_below_the_horizon():
 
 
 def test_l2_matches_a_real_one_without_the_part_below_the_horizon():
-    """Unitree's recordings: 300 points in 2.31 ms, 0.6 degrees apart, and arcs that start at
-    heights spread over one step."""
+    """By its manual, 216 mirror sides a second draw 300 points each over 180 degrees: 0.6 degrees
+    apart, in half of 4.63 ms. The arcs start at heights spread over one step."""
     sensor = replace(load("unitree_l2"), pattern=Mirror(216, 180 * DEG, 0.6 * DEG))
     beams = sensor.beams(0, 100 / 216 - 1e-6)
     t = beams.t.reshape(100, 300)
@@ -802,3 +802,79 @@ def test_scans_shorter_than_a_wave_can_shake(name, span):
     slow = Environment(angular_vibration=RandomVibration(2, 8, 0.02))
     for env in (vehicles.car(15), vehicles.drone(0.5), slow):
         assert load(name).apply(t, points, env=env, seed=1).hit.any()
+
+
+def street(elevations, step):
+    """A road, a wall on the left and one ahead, with the true incidence and the ring."""
+    up, side = np.meshgrid(np.radians(elevations), np.radians(np.arange(-180, 180, step)))
+    up, side = up.T.ravel(), side.T.ravel()
+    way = np.column_stack([np.cos(up) * np.cos(side), np.cos(up) * np.sin(side), np.sin(up)])
+    with np.errstate(divide="ignore"):
+        reach = np.stack([-1.8 / way[:, 2], 12 / way[:, 1], 60 / way[:, 0]])
+    reach[reach <= 0] = np.inf
+    distance, which = reach.min(axis=0), reach.argmin(axis=0)
+    facing = np.abs(way[np.arange(len(way)), [2 - w for w in which]])
+    seen = distance < 100
+    ring = np.repeat(np.arange(len(elevations)), len(way) // len(elevations))
+    return (way * distance[:, None])[seen], np.arccos(facing[seen]), ring[seen]
+
+
+@pytest.mark.parametrize("lasers, step", [(16, 0.2), (32, 0.166), (64, 0.38)])
+def test_incidence_from_the_neighbors(lasers, step):
+    points, true, ring = street(np.linspace(-30, 10, lasers), step)
+    for given in (None, ring):
+        off = np.degrees(np.abs(estimate_incidence(points, given) - true))
+        assert np.quantile(off, 0.95) < 0.1
+    mixed = np.random.default_rng(0).permutation(len(points))
+    np.testing.assert_allclose(
+        estimate_incidence(points[mixed]), estimate_incidence(points)[mixed], atol=1e-6
+    )
+
+
+def test_incidence_of_one_ring_and_of_gaps():
+    side = np.radians(np.arange(-40, 40, 0.25))
+    wall = np.column_stack([np.full(len(side), 5.0), 5 * np.tan(side), 0 * side])
+    np.testing.assert_allclose(estimate_incidence(wall), np.abs(side), atol=1e-6)
+    wall[10] = np.nan
+    assert np.flatnonzero(np.isnan(estimate_incidence(wall))).tolist() == [10]
+    assert estimate_incidence(wall[:1]).tolist() == [0]
+    assert estimate_incidence(np.zeros((0, 3))).shape == (0,)
+
+
+def test_missing_incidence_warns():
+    points, true, _ = street(np.linspace(-30.67, 10.67, 32), 1.0)
+    sensor = load("hdl_32e")
+    with pytest.warns(UserWarning, match="Without incidence"):
+        sensor.apply(0, points, seed=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        sensor.apply(0, points, incidence=true, seed=0)
+
+
+def test_too_many_lasers_warn():
+    points, true, ring = street(np.linspace(-30, 10, 64), 1.0)
+    sensor = load("hdl_32e")
+    with pytest.warns(UserWarning, match="other lasers"):
+        sensor.apply(0, points, incidence=true, seed=0)
+    mine = replace(sensor, pattern=Rings(np.radians(np.linspace(-30, 10, 64)), 5e-5))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        sensor.apply(0, points, incidence=true, ring=ring, seed=0)
+        mine.apply(0, points, incidence=true, seed=0)
+
+
+def test_moving_objects_and_the_own_vehicle_in_a_distorted_scan():
+    points = np.array([[-20, 0, 0], [0, 20, 0], [20, 0, 0], [0, -2, 0]], dtype=float)
+    given = {"velocity": [10, 0, 0], "seed": 0}
+    speeds = [[0, 0, 0], [0, 0, 0], [-15, 0, 0], [10, 0, 0]]
+    out = spinning().apply(3, points, velocities=speeds, **given).points
+    np.testing.assert_allclose(
+        (out.values - points)[:, 0], [0, -0.25, -25 * 0.05, 0], atol=1e-9
+    )  # the oncoming car comes closer faster, and the own one stays
+    alone = spinning().apply(3, points, velocities=speeds, seed=0).points
+    np.testing.assert_allclose((alone.values - points)[2], [-15 * 0.05, 0, 0], atol=1e-9)
+    fmcw = lidar(measures_speed=True, speed=Bias(0.0))
+    out = fmcw.apply(0, points[2:3], velocities=[[-15, 0, 0]], velocity=[10, 0, 0], seed=0)
+    np.testing.assert_allclose(out.speed.values, -25)
+    with pytest.raises(ValueError, match="velocities"):
+        spinning().apply(3, points, velocities=[1, 2, 3], seed=0)

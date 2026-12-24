@@ -86,20 +86,27 @@ def test_slow_drift_matches_real_receivers():
     np.testing.assert_allclose(np.sqrt(np.mean(runs, axis=0)), real[:, 1:], rtol=0.35)
 
 
-def test_two_rtk_receivers_keep_their_distance():
-    """Two real ones, 1.19 m apart on a drone, varied by 5.5 mm."""
-    t = np.arange(8000) / 8
-    path = np.column_stack([30 * np.sin(t / 20), 30 * np.cos(t / 20), t / 100])
-    offset = 1.19 * np.array([0.6, 0.8, 0])
-    # Float solutions were left out of the measurement, and nearby receivers share the rest.
+def test_drift_over_minutes_matches_receivers_on_walks():
+    """RMS change of the error over 5 s to 2 min, of two u-blox receivers on four walks under open
+    sky, against a survey-grade one: east and north together, then up."""
+    lags = np.array([5, 10, 30, 60, 120])
+    real = np.array([[0.163, 0.266, 0.513, 0.764, 1.06], [0.299, 0.505, 1.05, 1.38, 1.54]])
+    t, x = still(3600)
+    gnss = without_lost_packets("neo_m8n")
+    runs = [drift(gnss.apply(t, position=x, seed=s).position.values, 5 * lags) for s in range(12)]
+    runs = np.mean(runs, axis=0)
+    np.testing.assert_allclose(np.sqrt(runs[:, :2].mean(axis=1)), real[0], rtol=0.2)
+    np.testing.assert_allclose(np.sqrt(runs[:, 2]), real[1], rtol=0.35)
+
+
+def test_rtk_noise_is_that_of_a_receiver_on_a_still_train():
+    """RMS change over 10 s with a centimetre fix, without the rounding: 8, 10 and 13 mm."""
+    t, x = still(2000, 8)
     gnss = without_lost_packets("neo_m8p")
-    shared = "RtkFloat", "BaseDistance", "Multipath", "Bias"
-    gnss = gnss.with_pipeline("position", gnss.pipeline("position").without(*shared))
-    a, b = (
-        gnss.apply(t, position=path + shift, seed=seed).position.values
-        for seed, shift in enumerate((0, offset))
-    )
-    assert np.linalg.norm(a - b, axis=1).std() == pytest.approx(0.0055, rel=0.15)
+    gnss = gnss.with_pipeline("position", gnss.pipeline("position").without("RtkFloat", "FalseFix"))
+    change = np.sqrt(drift(gnss.apply(t, position=x, seed=0).position.values, [80])[0])
+    real = np.array([0.008, 0.010, 0.013])
+    assert (change > 0.7 * real).all() and (change < 1.2 * real).all()
 
 
 def test_a_hidden_sky_makes_errors_larger():

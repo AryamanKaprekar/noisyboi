@@ -15,7 +15,7 @@ mag = np.column_stack([20 * np.cos(0.1 * t), -20 * np.sin(0.1 * t), -43 * np.one
 
 env = Environment(
     temperature=Series([0, 60], [25, 40]),  # warms up during the flight
-    vibration=MotorVibration(rpm=9000, rms=[2.6, 5, 5]),  # a quadcopter at 40 % throttle
+    vibration=MotorVibration(rpm=7000, rms=[5, 5.5, 8.5]),  # a typical drone at 40 % throttle
     magnetic_disturbance=Series([0, 30, 31, 60], np.outer([0, 0, 3, 3], [1, 0, 0]) * UT),
 )
 link = Transport(delay=0.004, delay_jitter=0.001, dropout=0.01, burst=3)

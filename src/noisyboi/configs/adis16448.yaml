@@ -11,7 +11,6 @@
 # applied from top to bottom. {sigma: 1 %} draws a new value for each run and axis from a normal
 # distribution. Datasheet tolerances are treated as one sigma. A plain number is in SI units.
 #
-# White noise of the gyro and accelerometer was also checked on real ones (see docs/imu.md).
 # Reading them more slowly than 819 Hz averages the readings in between, as the chip does. If you
 # also use the chip's extra filter, lower Bandwidth.
 
@@ -37,10 +36,10 @@ gyro:
     - GSensitivity: {coefficient: {sigma: 0.015 deg/s/g}}
     - SupplyBias: {coefficient: {sigma: 0.2 deg/s/V}}
     - SupplyScale: {coefficient: {sigma: 0.01 %/V}}     # assumed, from the BMI160 datasheet
-    - VibrationRectification: {coefficient: {sigma: 0.001 deg/s/g/g}}  # assumed, from two other IMUs
+    - VibrationRectification: {coefficient: {sigma: 0.0005 deg/s/g/g}}  # assumed, from other gyros
     - WhiteNoise: {density: 0.0135 deg/s/sqrt(Hz)}
     - BiasInstability: {coefficient: 21.8 deg/h}        # in-run stability of 14.5 deg/h / 0.664
-    - RandomWalk: {coefficient: 1.2 deg/h/s/sqrt(Hz)}   # assumed, from the older ADIS16405
+    - RandomWalk: {coefficient: 0.25 deg/h/s/sqrt(Hz)}  # assumed, from a BMI160
     - Ramp: {slope: {sigma: 0.1 deg/h/h}}               # assumed, from a BMI160
     - Saturation: {limit: 1000 deg/s}
     - Bandwidth: {cutoff: 330 Hz}
@@ -65,10 +64,10 @@ accel:
     - WarmUp: {offset: {sigma: 0.3 mg}, time_constant: 15 min}  # assumed, 2 degC of heating
     - SupplyBias: {coefficient: {sigma: 5 mg/V}}
     - SupplyScale: {coefficient: {sigma: 0.01 %/V}}     # assumed, from the BMI160 datasheet
-    - VibrationRectification: {coefficient: {sigma: 0.5 mg/g/g}}  # assumed, from two other IMUs
+    - VibrationRectification: {coefficient: {sigma: 1 mg/g/g}}  # assumed, from other accelerometers
     - WhiteNoise: {density: 0.23 mg/sqrt(Hz)}
     - BiasInstability: {coefficient: 0.377 mg}          # in-run stability of 0.25 mg / 0.664
-    - RandomWalk: {coefficient: 0.025 mg/s/sqrt(Hz)}    # assumed, from the older ADIS16405
+    - RandomWalk: {coefficient: 0.015 mg/s/sqrt(Hz)}    # assumed, from a BMI160
     - Ramp: {slope: {sigma: 5 ug/h}}                    # assumed, from a BMI160
     - Saturation: {limit: 18 g}
     - Bandwidth: {cutoff: 330 Hz, order: 1}             # order 1 gives the datasheet's noise
@@ -79,8 +78,8 @@ mag:
   # output_rate: 51.2 Hz
   errors:
     - MagneticDisturbance
-    - SoftIron: {distortion: {sigma: 2.5 %}}            # assumed, from magnetometers on two drones
-    - HardIron: {offset: {sigma: 15 uT}}                # assumed, from magnetometers on two drones
+    - SoftIron: {distortion: {sigma: 3 %}}              # assumed, from the logs of ArduPilot drones
+    - HardIron: {offset: {sigma: 10 uT}}                # assumed, from the same logs
     - FrameMisalignment: {angles: {sigma: 0.5 deg}}
     - ScaleFactor: {error: {sigma: 2 %}}
     - ScaleAsymmetry: {error: {sigma: 0.05 %}}          # assumed, from an LSM6DSO16IS gyro
@@ -93,8 +92,8 @@ mag:
     - ThermalHysteresis: {size: {sigma: 0.015 mgauss}}  # assumed, from a BMI160
     - WarmUp: {offset: {sigma: 0.2 mgauss}, time_constant: 15 min}  # assumed, 2 degC of heating
     - WhiteNoise: {density: 0.4 mgauss/sqrt(Hz)}
-    - BiasInstability: {coefficient: 0.1 mgauss}        # assumed, from a drone's magnetometer
-    - RandomWalk: {coefficient: 3 ugauss/s/sqrt(Hz)}    # assumed, from the same magnetometer
+    - BiasInstability: {coefficient: 0.05 mgauss}       # assumed, from an RM3100 magnetometer
+    - RandomWalk: {coefficient: 1 ugauss/s/sqrt(Hz)}    # assumed, from the same magnetometer
     - Ramp: {slope: {sigma: 0.01 mgauss/h}}             # assumed, a guess
     - Saturation: {limit: 1.9 gauss}
     - Bandwidth: {cutoff: 25 Hz, order: 1}              # order 1 gives the datasheet's noise
@@ -104,16 +103,15 @@ mag:
 vehicles:
   car:
     mag:
-      SoftIron: {distortion: {sigma: 3.5 %}}            # assumed, from five cars and two phones
-      HardIron: {offset: {sigma: 20 uT}}                # assumed, from the same
+      HardIron: {offset: {sigma: 15 uT}}                # assumed, from race cars
 
 # The path from the sensor to your program. It depends on your computer, so measure your own if you
-# can. Every value is assumed. The recordings were a PX4 flight controller and a Raspberry Pi.
+# can. Every value is assumed. Two recordings gave an idea of the range, see docs/imu.md.
 transport:
   clock_offset: {sigma: 1 ms}       # a guess
   clock_drift: {sigma: 10 ppm}      # quartz clocks are usually sold as within 20 ppm
-  timestamp_jitter: 0.02 ms         # about 0.005 ms on the PX4 and 0.14 ms on the Raspberry Pi
+  timestamp_jitter: 0.02 ms         # 0.002 ms on a dedicated logger, 0.3 ms in a drone's log
   delay: 1 ms                       # a guess; the filter's own delay comes on top
   delay_jitter: 0.1 ms              # a guess
-  dropout: 0.1 %                    # the PX4 lost 0.35 %, the Raspberry Pi 6 %, two others none
+  dropout: 0.1 %                    # the logger lost none, the drone's log 8 %
   burst: 1                          # mean number lost in a row; both lost single packets

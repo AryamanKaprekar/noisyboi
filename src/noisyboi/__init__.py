@@ -1,6 +1,6 @@
 """Turn clean sensor data into realistic noisy sensor data."""
 
-from . import errors, geo, units, vehicles
+from . import errors, from_carla, geo, units, vehicles
 from .analysis import allan_deviation
 from .config import ConfigError, builtin_configs, builtin_text, load, parse
 from .core.echoes import EchoContext, Echoes, EchoSource
@@ -18,14 +18,14 @@ from .sensors.camera import Camera, Frame
 from .sensors.events import EventCamera, Events
 from .sensors.gnss import GNSS
 from .sensors.imu import IMU
-from .sensors.lidar import LiDAR, ScanResult
+from .sensors.lidar import LiDAR, ScanResult, estimate_incidence
 from .sensors.patterns import Beams, Grid, Mirror, Pattern, Rings
 from .sensors.radar import Radar, RadarResult
 from .sensors.reflections import Surfaces, bounce, glass, mirror_images, water
 from .sensors.targets import Scatterers, Wall, box_echoes, surface_rcs
 from .sensors.thermal import ThermalCamera, ThermalFrame
 
-__version__ = "0.20.1"
+__version__ = "0.22.0"
 
 __all__ = [
     "Beams",
@@ -78,6 +78,8 @@ __all__ = [
     "builtin_configs",
     "builtin_text",
     "errors",
+    "estimate_incidence",
+    "from_carla",
     "geo",
     "glass",
     "load",

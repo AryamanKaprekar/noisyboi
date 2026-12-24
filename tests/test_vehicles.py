@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.signal import resample_poly
 
 from noisyboi import (
     GNSS,
@@ -61,36 +62,38 @@ vehicles:
 
 
 def test_road_vibration_lies_within_the_measured_cars():
-    """Medians over 5 s and shocks per km, against the calmest and the roughest of six cars."""
+    """Medians over 5 s and shocks per km, against the calmest and the roughest of 16 cars."""
     rate, speed = 250, 15
     t = np.arange(3600 * rate) / rate
     x = shake(t, speed=speed)
     windows = x.reshape(-1, 5 * rate, 3)
     rms = np.sqrt(np.mean(windows**2, axis=1))
     typical = np.median(rms, axis=0)
-    assert (typical > [0.32, 0.29, 0.29]).all() and (typical < [0.48, 0.46, 1.02]).all()
+    assert (typical > [0.28, 0.25, 0.33]).all() and (typical < [0.47, 0.49, 0.67]).all()
     crest = np.median(np.abs(windows).max(axis=1) / rms)
     assert crest == pytest.approx(4.5, rel=0.3)
     hits = t[np.abs(x[:, 2]) > 3]
     per_km = (1 + (np.diff(hits) > 1).sum()) / (speed * t[-1] / 1000)
-    assert 2 < per_km < 8  # measured: 2.1 on the roof of an SUV, which shakes half as much
+    assert 1 < per_km < 8  # measured: 2.1 on the roof of an SUV
 
 
-@pytest.mark.parametrize(
-    "road, accel, gyro",
-    [
-        ("paved", [0.45, 0.42, 0.76], [0.028, 0.019, 0.0044]),
-        ("cobblestone", [2.36, 1.37, 2.36], [0.113, 0.085, 0.0138]),
-        ("dirt", [2.30, 1.39, 2.11], [0.117, 0.073, 0.0129]),
-    ],
-)
-def test_roads_stay_a_little_below_the_dashboards_of_three_cars(road, accel, gyro):
+def test_paved_roads_shake_about_as_much_as_the_dashboards_of_twelve_cars():
     t = np.arange(1800 * 250) / 250
-    for real, angular in ((accel, False), (gyro, True)):
-        x = [shake(t, seed, speed=8, road=road, angular=angular) for seed in range(3)]
+    for real, angular in (([0.39, 0.28, 0.59], False), ([0.0129, 0.0206, 0.0033], True)):
+        x = [shake(t, seed, speed=8, angular=angular) for seed in range(3)]
         rms = np.sqrt(np.mean(np.reshape(x, (-1, 5 * 250, 3)) ** 2, axis=1))
         ratio = np.median(rms, axis=0) / real
-        assert (ratio > 0.5).all() and (ratio < 1).all()
+        assert (ratio > 0.65).all() and (ratio < 1.25).all()
+
+
+def test_rough_roads_shake_more_than_paved_ones():
+    t = np.arange(600 * 250) / 250
+    paved, gravel, cobblestone, dirt = (
+        shake(t, speed=8, road=road, engine=False).std()
+        for road in ("paved", "gravel", "cobblestone", "dirt")
+    )
+    # An SUV's roughest stretch: 2.5 times its usual shaking.
+    assert 1.5 * paved < gravel < cobblestone < dirt < 3.2 * paved
 
 
 def test_road_vibration_follows_speed_road_and_engine():
@@ -98,7 +101,7 @@ def test_road_vibration_follows_speed_road_and_engine():
     stop = shake(t, speed=Series([0, 60, 60.1, 120], [15, 15, 0, 0]), engine=False)
     assert stop[t < 60].std() > 0.2 and not stop[t > 60.1].any()
     idle = shake(t, speed=0)
-    np.testing.assert_allclose(idle.std(axis=0), [0.13, 0.08, 0.13], rtol=0.02)
+    np.testing.assert_allclose(idle.std(axis=0), [0.08, 0.16, 0.11], rtol=0.02)
     spectrum = np.abs(np.fft.rfft(idle[:, 1]))
     assert np.fft.rfftfreq(len(t), 1 / 250)[spectrum.argmax()] == pytest.approx(24, rel=0.15)
     assert shake(t, speed=15, road="gravel").std() > 1.5 * shake(t, speed=15).std()
@@ -109,13 +112,12 @@ def test_road_vibration_follows_speed_road_and_engine():
 
 
 def test_speed_bumps_shake_like_the_measured_ones():
-    """Median peaks over 120 crossings by three cars, at 5 m/s: 4.3 m/s^2 up, 0.18 rad/s."""
+    """Median peaks on the dashboards of 12 cars over three bumps: 6.5, 1.5 and 10.2 m/s^2, and
+    0.206 rad/s of nodding, below 30 Hz."""
     t = np.arange(20 * 250) / 250
-    for axis, angular, real in ((2, False, 4.3), (0, True, 0.175)):
-        peaks = [
-            np.abs(shake(t, seed, speed=5, angular=angular, bumps=[10])[:, axis][t > 9]).max()
-            for seed in range(100)
-        ]
+    for axis, angular, real in ((0, False, 6.5), (2, False, 10.2), (1, True, 0.206)):
+        x = [shake(t, seed, speed=6, angular=angular, bumps=[10])[:, axis] for seed in range(100)]
+        peaks = np.abs(resample_poly(x, 6, 25, axis=1)[:, 9 * 60 :]).max(axis=1)
         assert 0.75 * real < np.median(peaks) < 1.05 * real
     env = vehicles.car(5, bumps=[10])
     assert env.vibration.bumps == env.angular_vibration.bumps == [10]
@@ -159,8 +161,10 @@ def test_one_environment_serves_imu_and_gnss():
 
 
 def test_gnss_error_changes_faster_when_driving():
-    """RMS change over 5, 10 and 30 s: a car GNSS at 22 to 30 m/s, 22 hours on test days."""
-    lags, real = np.array([5, 10, 30]), np.array([0.91, 1.15, 1.58])
+    """RMS change over 5, 10 and 30 s at 20 to 30 m/s: a u-blox M8 on two cars, and the faster
+    error of another car's receiver."""
+    lags = np.array([5, 10, 30])
+    calm, restless = np.array([0.23, 0.37, 0.66]), np.array([0.91, 1.15, 1.58])
 
     def change(speed, vehicle):
         t, position, velocity = drive(3600, speed)
@@ -173,8 +177,7 @@ def test_gnss_error_changes_faster_when_driving():
         return np.sqrt(np.mean(runs, axis=0))
 
     driving = change(26, "car")
-    np.testing.assert_allclose(driving, real, rtol=0.4)
-    assert (driving < real).all()
+    assert (driving > calm).all() and (driving < restless).all()
     np.testing.assert_allclose(change(0, "car"), change(26, "drone"))
     assert (change(26, "drone") < 0.7 * driving).all()
 

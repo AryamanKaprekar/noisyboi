@@ -11,6 +11,9 @@ env = Environment(temperature=Series(times, values))  # changes over time
 env = vehicles.car(speed=15, road="paved", rain=10)  # a ride, with its shaking, in the rain
 ```
 
+A `Series` counts time on the same clock as the `t` of your data, and keeps its first and last value outside its
+times.
+
 Each sensor only reacts to what matters to it, so one environment can serve all of them.
 
 ## What each sensor reacts to

@@ -120,7 +120,7 @@ Guardrails and house fronts are mirrors for radio waves. A car beside one appear
 
 ```yaml
 # ars408, echo
-- MirrorGhosts: {loss: 3 dB}
+- MirrorGhosts: {loss: 15 dB}
 ```
 
 - `loss`: how much weaker the echo gets with each bounce.
@@ -134,7 +134,7 @@ direction, at twice the distance and twice the speed.
 
 ```yaml
 # ars408, echo
-- DoubleBounce: {vehicle_rcs: 10 dBsm}
+- DoubleBounce: {vehicle_rcs: 0 dBsm}
 ```
 
 - `vehicle_rcs`: how well your own vehicle reflects.
@@ -147,7 +147,7 @@ Under a car, waves bounce between its floor and the road before they return. The
 
 ```yaml
 # ars408, echo
-- Underbody: {loss: 20 dB, extra: 1 m}
+- Underbody: {loss: 40 dB, extra: 1 m}
 ```
 
 - `loss`: how much weaker these echoes are.
@@ -537,6 +537,23 @@ What doesn't match yet:
 - **The amount of rain and snow** wasn't recorded in Boreas, so these errors rest on published
   measurements only.
 
+#### Ghosts
+
+[Kraus et al.](https://arxiv.org/abs/2404.01437) marked the ghosts of pedestrians and cyclists that move beside walls, parked cars and a
+guardrail. For each point of the person there were 0.21 and 0.17 ghost points by way of the wall, and 0.02 of other kinds. `MirrorGhosts`
+was set to come close to this for people 4 to 25 m away and 1 to 5 m from a wall:
+
+| Ghosts for each real detection | By way of a wall: pedestrian, cyclist | Without a wall: pedestrian, cyclist |
+|---|---|---|
+| Real, on two test radars | 0.21, 0.17 | 0.02, 0.02 |
+| `ars408` | 0.15, 0.24 | 0.01, 0.03 |
+| `frgen21` | 0.15, 0.20 | 0.02, 0.05 |
+| `iwr6843` | 0.16, 0.14 | none |
+
+The loss differs between the radars, because their absolute strengths are uncertain. A car sends back far more, so it still has
+more ghosts: 0.2 for each detection on an `ars408` without a wall, against 0.08 around the few cars in the study. A wall that you pass in is a flat mirror along
+its whole length. A real guardrail has posts and gaps, so pass only the parts that are smooth.
+
 **Other radars: one test.** A radar about 20 m away that sweeps more slowly raised the noise of two
 [still radars](https://doi.org/10.5281/zenodo.21933926) (CC BY 4.0) by 4.6 and 3.7 dB, and another by 2.6
 and 2.0 dB. In [a crowd](https://arxiv.org/abs/2605.19081) of 15 it was 2.5 to 5 dB. The files give 5 %
@@ -565,8 +582,8 @@ open an issue. Values are for `ars408` unless another file is named.
 | `threshold`, `angle_contrast` | 12 dB (10 dB measured on frgen21), 12 to 30 dB | Common choices | Raw signals |
 | `lowest_rcs` | -15 dBsm | About the weakest pedestrian on record | Unfiltered detections, with labelled objects |
 | `FalseAlarms`, `RoadClutter` | 0.5 and 2 for each scan | Guesses. In [one study](https://arxiv.org/abs/2108.12224), 90 % of the moving detections were false ones of all kinds | An empty test track |
-| `MirrorGhosts`, `Wall` | 3 dB for each bounce, 30 % mirrored | Guesses. In [staged scenes](https://arxiv.org/abs/2404.01437), there was one ghost point for every six real ones | A guardrail with a corner reflector next to it |
-| `DoubleBounce`, `Underbody` | 10 dBsm; 20 dB weaker and 1 m behind | Guesses; the same study describes both effects | A car standing at several distances |
+| `MirrorGhosts`, `Wall` | 15 dB for each bounce, 30 % mirrored; 36 dB for frgen21, 10 dB for iwr6843 | Fitted to a count, see [ghosts](#ghosts). It holds for walls and people; for cars it is less certain | A guardrail with a corner reflector next to it |
+| `DoubleBounce`, `Underbody` | 0 dBsm; 40 dB weaker and 1 m behind. -15 dBsm and 55 dB for frgen21. For cir304, 5 dBsm is a guess | Set to stay few, see [ghosts](#ghosts); the same study describes both effects. The distance is a guess | A car standing at several distances |
 | `GroundBounce` | 0.3 of the amplitude | Rough asphalt mirrors little; a guess | A corner reflector moved away on a road |
 | `EchoNoise` of range and speed | 3 cm, 1.5 cm/s; more when weak | A third of the datasheet accuracy | Still scene |
 | `Bias`, `CoverBend` | 3 cm, 1 cm/s, 1 dB; 0.1 degrees | Below the datasheet accuracy | A corner reflector at surveyed places, behind a bumper |

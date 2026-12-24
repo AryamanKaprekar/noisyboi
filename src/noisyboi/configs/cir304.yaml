@@ -35,9 +35,9 @@ angle_contrast: 30 dB         # assumed
 
 echo:
   errors:
-    - MirrorGhosts: {loss: 3 dB}                   # assumed
+    - MirrorGhosts: {loss: 15 dB}                  # ghosts, see docs/radar.md
     - DoubleBounce: {vehicle_rcs: 5 dBsm}          # assumed
-    - Underbody: {loss: 20 dB, extra: 1 m}         # assumed
+    - Underbody: {loss: 40 dB, extra: 1 m}         # ghosts; distance assumed
     - GroundBounce: {mirrored: 0.3}                # assumed; needs the height
     - Antenna: {angles: [0 deg, 180 deg], loss: [0 dB, 0 dB], height: 10 deg}   # height assumed
     - PowerDrift: {coefficient: 0.02 dB/degC}      # assumed

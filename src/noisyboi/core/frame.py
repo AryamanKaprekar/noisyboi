@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -35,6 +36,9 @@ class FrameContext(Context):
     shake_angle: np.ndarray  # (n, 3) how far vibration has turned the camera by then, rad
     delay: float = 0.0  # of this exposure after the first one of the frame, s; part of row_delay
     leds: np.ndarray | None = None  # (h, w) number of the LED lamp in each pixel, 0 for none
+    margin: int = 0  # rows and columns on each side that are cut off after the lens
+    dark: np.ndarray | float = 0.0  # (h, 1, 1) electrons that heat adds to a typical pixel
+    defects: Callable[[np.ndarray], np.ndarray] | None = None  # see DefectCorrection.limit
 
     @property
     def elapsed(self) -> np.ndarray:
@@ -54,7 +58,8 @@ class FrameContext(Context):
     def radius(self) -> np.ndarray:
         """Distance from the center of the image, which is 1 in the corners."""
         left, up = self.rays()
-        return np.sqrt((left**2 + up**2) / (left[0, 0] ** 2 + up[0, 0] ** 2))
+        m = self.margin
+        return np.sqrt((left**2 + up**2) / (left[0, m] ** 2 + up[m, 0] ** 2))
 
     @property
     def moves(self) -> bool:

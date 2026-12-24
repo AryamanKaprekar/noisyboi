@@ -106,22 +106,24 @@ def curve(name, title, x, y, xlabel, ylabel, size=(8, 2.3)):
 rail = Wall(start=(0, 7), end=(110, 7), mirrored=0.6)
 view(
     "MirrorGhosts",
-    "A guardrail that mirrors well shows cars again behind it",
+    "A guardrail that mirrors unusually well shows cars again behind it",
     "ghost",
     walls=[rail],
     rails=[rail],
     y=(-10, 19),
     size=(8, 2.7),
+    MirrorGhosts={"loss": 3},
 )
 near = [((12, 0, 0), (4.4, 1.8, 1.5), 0, "car", (15, 0, 0)), *ROAD[1:]]
 view(
     "DoubleBounce",
-    "A car close ahead shows up a second time, twice as far away",
+    "A car close ahead shows up a second time, twice as far away (10 × as strong as usual)",
     "ghost",
     things=near,
+    DoubleBounce={"vehicle_rcs": 10},
 )
-points, cause = road("Underbody", things=ROAD[:1], scans=40)
-figure, (a,) = panels("Forty scans of one moving car: ghosts trail behind it")
+points, cause = road("Underbody", things=ROAD[:1], scans=40, Underbody={"loss": 20})
+figure, (a,) = panels("Forty scans of one moving car, with ghosts 100 × as strong as usual")
 top(a, points, cause, ROAD[:1], x=(20, 45), y=(-4, 4), size=14, width=0.9, label="ghost")
 save("radar", "Underbody", figure)
 

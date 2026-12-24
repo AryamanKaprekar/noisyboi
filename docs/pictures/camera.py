@@ -128,6 +128,13 @@ raw_error(
     5,
     env=Environment(illuminance=2, temperature=65),
 )
+hot = Environment(illuminance=10, temperature=70)
+photos(
+    "camera",
+    "BlackCorrection",
+    ("Camera at 70 °C, without it", shoot("DarkCurrent", env=hot).image.values),
+    ("With BlackCorrection", shoot(("DarkCurrent", "BlackCorrection"), env=hot).image.values),
+)
 raw_error(
     "HotPixels",
     "Camera at 45 °C, 20 × the usual number",

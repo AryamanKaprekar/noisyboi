@@ -14,7 +14,8 @@
 #   "field"    VLP-16 in natural weather, https://pmc.ncbi.nlm.nih.gov/articles/PMC9315550/
 #   "ITU"      ITU-R P.1814-0, light lost in rain and snow, https://www.itu.int/rec/R-REC-P.1814
 #   "fog"      Rasshofer et al. 2011, https://ars.copernicus.org/articles/9/49/2011/
-#   "still car" four HDL-32E on a parked car, see docs/lidar.md
+#   "flat wall" noise of two HDL-32E, https://arxiv.org/abs/1912.01297
+#   "Ouster"   still scans of an Ouster OS1-64, see docs/lidar.md
 #   "wet road" Ouster OS1-64 beside a road in artificial rain, see docs/lidar.md
 
 sensor: LiDAR
@@ -76,20 +77,20 @@ range:
     - TemperatureBias: {coefficient: {sigma: 0.2 mm/degC}}   # assumed; a VLP-16 stays under 15 mm
     - WarmUp: {offset: 14 mm, time_constant: 10 min}         # warm-up; only if switched on at t = 0
     - StrengthBias: {slope: 2 mm}                            # assumed
-    # sigma and weak: still car. In sun the total grows by about 5 % (warm-up).
-    - EchoNoise: {sigma: 4 mm, weak: 1.8 cm, sunlit: 1.3 mm}
-    - RangeLimits: {nearest: 0.5 m, furthest: 100 m}   # nearest: still car
+    # sigma: flat wall. weak is assumed. In sun the total grows by about 5 % (warm-up).
+    - EchoNoise: {sigma: 2.5 mm, weak: 2 cm, sunlit: 0.8 mm}
+    - RangeLimits: {nearest: 1 m, furthest: 100 m}
     - Quantization: {step: 2 mm}
 
 angles:
   errors:
     - LaserOffset: {sigma: [0.04 deg, 0.02 deg]}   # stability: up to 0.14 deg; up assumed
-    - EchoNoise: {sigma: [0.006 deg, 0.002 deg]}   # still car; up assumed
+    - EchoNoise: {sigma: [0.01 deg, 0.002 deg]}    # assumed
     - Quantization: {step: 0.01 deg}
 
 intensity:
   errors:
-    - EchoNoise: {sigma: 0 %, share: 3 %, weak_share: 10 %}   # still car
+    - EchoNoise: {sigma: 0 %, share: 2 %, weak_share: 20 %}   # assumed, from the Ouster
     - Quantization: {step: 1 %}
 
 points:

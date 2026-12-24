@@ -39,7 +39,7 @@ sees_still: true              # assumed
 
 echo:
   errors:
-    - MirrorGhosts: {loss: 3 dB}                   # assumed
+    - MirrorGhosts: {loss: 10 dB}                  # ghosts, see docs/radar.md
     - GroundBounce: {mirrored: 0.3}                # assumed; needs the height
     - Antenna: {angles: [0 deg, 60 deg], loss: [0 dB, 12 dB], height: 60 deg}   # assumed
     - PowerDrift: {coefficient: 0.02 dB/degC}      # assumed

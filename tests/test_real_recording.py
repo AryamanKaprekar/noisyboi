@@ -42,7 +42,7 @@ def test_noise_and_drift_match_a_real_bmi160():
 
 
 def test_vibration_beyond_the_range_hides_gravity():
-    """A RealSense camera's IMU did this on a real drone at full throttle."""
+    """The chip clips before it filters, so the average of a clipped signal is wrong."""
     from noisyboi import IMU, Environment, MotorVibration
     from noisyboi.errors import Bandwidth, Saturation, Vibration
 
@@ -71,5 +71,5 @@ def test_motor_vibration_spreads_around_the_rotation_frequency():
     centre = np.average(frequency[near], weights=power[near])
     width = np.sqrt(np.average((frequency[near] - centre) ** 2, weights=power[near]))
     assert centre == pytest.approx(200, rel=0.06)
-    assert 0.02 < width / centre < 0.07
+    assert 0.05 < width / centre < 0.12  # a hexacopter: 0.11
     assert power[near].sum() / power.sum() > 0.9

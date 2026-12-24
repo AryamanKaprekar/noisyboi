@@ -56,17 +56,37 @@ Pass one scan at a time, or the time of every point:
 |---|---|---|---|
 | `t` | one number, or (n,) | seconds since the sensor was switched on | required |
 | `points` | (n, 3) | m, forward, left and up from the sensor | required |
-| `reflectivity` | (n,) | 0 black, 1 white, above 1 for reflectors such as traffic signs | 0.3 everywhere, and no `intensity` in the result |
-| `incidence` | (n,) | angle between beam and surface normal, rad | every surface faces the sensor, so too much of the road is seen |
+| `reflectivity` | (n,) | 0 black, 1 white, hundreds for reflectors such as [traffic signs](#blooming) | 0.3 everywhere, and no `intensity` in the result |
+| `incidence` | (n,) | angle between beam and surface normal, rad | every surface faces the sensor, so too much of the road is seen, and a warning says so |
 | `directions` | (n, 3) | where each beam points; `points` may then be NaN for beams that hit nothing | no false points from rain or sun in the open sky |
 | `velocity`, `turn_rate` | (3,) | the sensor's own motion, m/s and rad/s | no motion distortion |
+| `velocities` | (n, 3) | how fast each surface itself moves over the ground, m/s, for other cars | everything stands still |
 | `ring` | (n,) | number of the laser | taken from the scan pattern |
-| `speed` | (n,) | m/s away from the sensor, for a 4D LiDAR | everything stands still |
+| `speed` | (n,) | m/s away from the sensor, for a 4D LiDAR | taken from the motion |
 | `behind` | `Surfaces` | what the beams reach through glass or in a mirror ([see below](#glass-mirrors-and-second-returns)) | no mirror images |
 
 Use the same `seed` for every scan of a run: the sensor stays the same and the noise is new each
-time. CARLA's semantic LiDAR gives the cosine of the incidence angle, and object labels from which
-to choose a reflectivity. Flip the sign of its y axis, which points right.
+time. For data from CARLA, see [its page](carla.md).
+
+**If your simulator doesn't give the incidence**, work it out from the points: `incidence=estimate_incidence(points)`.
+It takes the points beside each one as its surface. In a made-up street with 16, 32 and 64 lasers, at least nine in ten
+angles were right within 0.1 degrees, and beyond 30 m the LiDAR lost 31 to 36 % of the points, against 34 to 37 %
+with the true angles. Without any angle it lost none.
+
+**If your cloud has other lasers than the model**, several of them would share one laser and its offset, and a warning says so. Give the
+LiDAR yours, and keep all of its errors:
+
+```python
+from dataclasses import replace
+import numpy as np
+from noisyboi import Rings, load
+
+mine = Rings(elevations=np.radians(np.linspace(-30, 10, 64)), firing_time=50e-6)
+lidar = replace(load("hdl_32e"), pattern=mine)
+```
+
+**Leave out points on your own vehicle**, or give them your own `velocity` in `velocities`. They move along with the sensor, so
+the scan doesn't distort them.
 
 ## Scan patterns
 
@@ -272,7 +292,17 @@ Dust and smoke act like fog. Think of driving behind another vehicle on a dirt r
 ### Blooming
 
 A traffic sign sends back so much light that some spills into the beams beside it. The sign gets a halo of
-points in mid-air. A reflector of this kind needs a `reflectivity` above 1 in your data.
+points in mid-air. It needs the true `reflectivity` of signs, which is far above that of a white wall:
+
+| New white sheeting | `reflectivity` |
+|---|---|
+| Type I, the simplest | 220 |
+| Type III, common on roads | 790 |
+| Type XI, with prisms | 1800 |
+
+These are π times the least that [ASTM D4956](https://highways.dot.gov/safety/local-rural/maintenance-signs-and-sign-supports/iii-sign-materials)
+allows, in cd/lx/m². Yellow has about three quarters of it, and red and green a tenth to a fifth. The halo needs a beam that
+passes within `angle` of the sign. If the beams of your cloud are further apart, there is none, as on a real LiDAR.
 
 ![Blooming: clean data, and the same with this error](images/lidar/Blooming.webp)
 
@@ -283,7 +313,7 @@ points in mid-air. A reflector of this kind needs a `reflectivity` above 1 in yo
 
 - `leak`: the share of the light that reaches the nearest beams.
 - `angle`: how far to the side it reaches.
-- `above` (1): the reflectivity from which this happens.
+- `above` (1): only surfaces with a higher reflectivity do this.
 
 ### Detection
 
@@ -463,7 +493,7 @@ dark or far surfaces, vary more.
 
 ```yaml
 # hdl_32e, range
-- EchoNoise: {sigma: 4 mm, weak: 1.8 cm, sunlit: 1.3 mm}
+- EchoNoise: {sigma: 2.5 mm, weak: 2 cm, sunlit: 0.8 mm}
 ```
 
 - `sigma`: the noise of a strong return.
@@ -479,7 +509,7 @@ The sensor reports nothing that is too close or too far away.
 
 ```yaml
 # hdl_32e, range
-- RangeLimits: {nearest: 0.5 m, furthest: 100 m}
+- RangeLimits: {nearest: 1 m, furthest: 100 m}
 ```
 
 - `nearest`, `furthest`: the limits.
@@ -528,7 +558,7 @@ A LiDAR that measures speed has a fastest speed it can report. Faster things are
 
 A scan takes about a tenth of a second. At 20 m/s the sensor moves 2 m in that time, but it reports all points as if it had
 stood still, so the scene is bent and torn where the scan begins and ends. It needs `velocity` or `turn_rate`,
-and the time of each point.
+and the time of each point. With `velocities`, other cars are stretched or squeezed by their own motion, too.
 
 ![MotionDistortion: clean data, and the same with this error](images/lidar/MotionDistortion.webp)
 
@@ -577,11 +607,13 @@ The model works out how strong each return is, from distance, reflectivity, angl
 returns are missed, get noisier, or lose against a stronger one from rain or fog. These
 recordings and published measurements were compared with it:
 
-- **Range noise of the HDL-32E: checked** on four of them on a parked car
-  ([Ford Multi-AV](https://arxiv.org/abs/2003.07969), 17 s). Still points vary by 3.5 to 5.5 mm on
-  strong returns, depending on the unit, and by 8 to 13 mm on weak ones. The file gives 4 and
-  8 mm. Its 2 mm steps, smallest range of 0.5 m, sideways noise and intensity noise follow the
-  same recording. Offsets and slow drift can't be seen in it.
+- **Range noise of the HDL-32E: from a published test.** Two of them stood in front of flat walls
+  at 2 to 10 m ([Xu and Schwertfeger](https://arxiv.org/abs/1912.01297)). Along a line on the wall a laser varied
+  by 1.7 to 3.4 mm. The file gives 2.5 mm, and more on weak returns, which is assumed. The smallest range
+  of 1 m and the steps of 2 mm are from the manual. No open recording of a still HDL-32E was found.
+- **Intensity noise: measured on another LiDAR**, an Ouster OS1-64 standing still
+  ([MOSEP](https://doi.org/10.5281/zenodo.19353314), CC BY 4.0). It varied by 2 % on the strongest returns and by
+  27 % on the weakest. All files use this.
 - **Wet road: partly checked** with an Ouster OS1-64
   ([MOSEP](https://doi.org/10.5281/zenodo.19353314)) in artificial rain. The road ahead lost about
   half of its points at 5 to 10 m, and most of the others got only about 10 % weaker. Walls and
@@ -620,9 +652,8 @@ recordings and published measurements were compared with it:
   this model, standing still for 5 s
   ([recordings](https://google-cartographer-ros.readthedocs.io/en/latest/data.html)). It varied by
   5 mm at 1 to 2 m and 7 mm at 2 to 4 m, in steps of 1 mm. The file gives 5 mm in the same steps.
-- **Scan pattern of the Unitree L2: checked** on
-  [Unitree's own recordings](https://github.com/unitreerobotics/point_lio_unilidar). Turning rate,
-  direction, points per arc and their spacing match, and the mirror rate is within 0.3 %.
+- **Scan pattern of the Unitree L2: from its manual and
+  [software](https://github.com/unitreerobotics/unilidar_sdk2).** Which way it turns is assumed.
 - **Rain: partly checked.** For a VLP-16 in natural weather
   ([outdoor study](https://pmc.ncbi.nlm.nih.gov/articles/PMC9315550/)), at most about 0.15 % of
   free beams returned from drops, on the median, and 95 % of those within 18 m. `Rain` is set to
@@ -641,7 +672,13 @@ recordings and published measurements were compared with it:
   ([Chan et al.](https://isprs-annals.copernicus.org/articles/II-5-W2/61/2013/)), up to 8 to 15 mm
   and 0.14 degrees.
 
-**Not settled by any public recording we found:** slanted surfaces, reflective signs, interference,
+- **Slanted road: the shape was checked**, on eight dry scans of a VLS-128
+  ([Boreas](https://arxiv.org/abs/2203.10168), CC BY 4.0). On six of them the road read about 26 % as bright as a white
+  surface where the cosine of the incidence was 0.28, and 4 to 9 % where it was about 0.11. So it fades with the cosine, as in the model, or
+  a little faster. The other two roads were darker and showed no clear trend. Divided by the cosine, the six give
+  a `reflectivity` of 0.4 to 0.9, more than the 0.3 used when you pass none.
+
+**Not settled by any public recording we found:** errors in the distance of slanted surfaces, reflective signs, interference,
 how strong the sun's false points are, dust in the air other than smoke, and the reflectivity behind
 each datasheet's range. Their formulas are standard, but their sizes are assumed. Glass and water
 follow the laws of optics, not a recording. The `hfl110` file is almost entirely assumed. So are
@@ -659,7 +696,7 @@ open an issue. Values are for `hdl_32e` unless another file is named.
 | `rated_reflectivity` | 20 % at 100 m; 50 % for hfl110 and aeries_i. Measured for vlp_16 | Datasheets give a range but no reflectivity | Boards of known reflectivity at several distances |
 | `Detection` | 10 % spread, 10 % loss in sun; 20 % for hfl110. The spread is measured for vlp_16 | A guess. The outdoor study saw no effect of daylight | Same, by day and by night |
 | Scan pattern | aeries_i: 64 rows of 600 | Guesses | Raw points of one scan |
-| `EchoNoise` of range | 2 cm on weak returns for vlp_16 and unitree_l2; 1 to 4 cm for hfl110 | [7 mm around a flat wall](https://arxiv.org/abs/1912.01297), including laser offsets. VLP-16: [5 to 12 mm](https://isprs-archives.copernicus.org/articles/XL-3-W4/55/2016/) | Still scene, with near and far surfaces |
+| `EchoNoise` of range | 2 cm on weak returns, also for vlp_16 and unitree_l2; 1 to 4 cm for hfl110 | [7 mm around a flat wall](https://arxiv.org/abs/1912.01297), including laser offsets. VLP-16: [5 to 12 mm](https://isprs-archives.copernicus.org/articles/XL-3-W4/55/2016/) | Still scene, with near and far surfaces |
 | `Bias`, `StrengthBias` | 5 mm; 2 mm for ten times the strength; larger in other files | Datasheet accuracy: 2 cm | Surveyed boards, black and white |
 | `LaserOffset` | up and down 0.02 degrees; 6 mm for vlp_16 | Half of the sideways one; [VLP-16: up to 19 mm](https://www.unibw.de/lrt9/lrt-9.2/preprints/d6-sanchez.pdf) | Room with flat walls, from several places |
 | `LaserDrift` | 3 mm over 10 minutes; 5 mm for vlp_16 | HDL-32E: some lasers moved over 50 mm in 2.5 hours. VLP-16: within 20 mm | Still scene for 3 hours or more |
@@ -675,7 +712,8 @@ open an issue. Values are for `hdl_32e` unless another file is named.
 | `glass` | dust of 2 % reflectivity, and a flash within 2 degrees of head-on | A guess | Scans of clean and dusty windows at several angles |
 | `SlantError` | 5 % of the distances that the beam covers | Three sensors [read up to 20 cm wrong](https://arxiv.org/abs/1810.01619) at steep angles | A board turned in steps |
 | `EdgePoints` | beam of the datasheet; closer than 1 m | The manual separates returns 1 m apart | Scans of a board in front of a wall |
-| Noise of `angles` and `intensity` | up 0.002 degrees, 0.01 to 0.02 sideways for the other files. Intensity as measured on the HDL-32E | A guess | Still scene |
+| Noise of `angles` | up 0.002 degrees, 0.01 to 0.02 sideways | A guess | Still scene |
+| Noise of `intensity` | 2 % of the value, and 20 % more on the weakest returns | The Ouster above, which counts single photons; others may be less noisy | Still scene, for this LiDAR |
 | `Bias` of speed | aeries_i: 2 cm/s | An Aeries II read 3 cm/s too low, but that is one unit | Still scenes with several units |
 | `FrameMisalignment` | 0.1 degrees | Mounting by hand | Your own calibration |
 | Clock, delay, lost packets | 1 ms, 10 ppm, 1 to 5 ms, 0.1 % | Guesses, like those for the IMU | A log of your own system |

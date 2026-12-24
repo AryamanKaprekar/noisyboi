@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -12,6 +13,7 @@ from ..core.environment import Environment, _Lazy
 from ..core.frame import FrameContext
 from ..core.random import stream
 from ..core.sensor import Channel, Sensor
+from ..core.stage import Stage
 from ..errors.camera import LensDistortion
 
 
@@ -67,9 +69,21 @@ class ImageSensor(Sensor):
 
         return _Lazy(sampled, at_rows), delay, angle
 
-    def _run(self, name: str, x: np.ndarray, ctx: FrameContext, seed: int) -> np.ndarray:
-        """Like ``Pipeline.run``, without keeping a copy of the image for each error."""
-        for stage in self.channels.get(name, Channel()).pipeline.stages:
+    def _run(
+        self,
+        name: str,
+        x: np.ndarray,
+        ctx: FrameContext,
+        seed: int,
+        stages: Iterable[Stage] | None = None,
+    ) -> np.ndarray:
+        """Like ``Pipeline.run``, without keeping a copy of the image for each error.
+
+        ``stages`` are all those of the section by default.
+        """
+        if stages is None:
+            stages = self.channels.get(name, Channel()).pipeline.stages
+        for stage in stages:
             y = stage.apply(x, replace(ctx, rng=stream(seed, name, stage.name)))
             if y.shape != x.shape:
                 raise ValueError(f"{stage.name} changed the shape from {x.shape} to {y.shape}")

@@ -22,12 +22,11 @@ dimensions: 4
 fourth_dimension: intensity
 scan: rotating
 rotation_rate: 5.55 Hz
-clockwise: false              # recordings
+clockwise: false              # assumed; the way Unitree's software counts its angles
 start: 90 deg                 # assumed
 # 300 points in each arc, or 64,800 a second. The shape of the arcs is as in Unitree's software,
-# https://github.com/unitreerobotics/unilidar_sdk2, and checked with Unitree's recordings. To turn
-# off the part below the horizon ("negative angle mode"),
-# use an arc of 180 deg and a step of 0.6 deg.
+# https://github.com/unitreerobotics/unilidar_sdk2. To turn off the part below the horizon
+# ("negative angle mode"), use an arc of 180 deg and a step of 0.6 deg.
 pattern:
   Mirror: {mirror_rate: 216 Hz, arc: 192 deg, step: 0.64 deg}
 rated_range: 15 m
@@ -80,7 +79,7 @@ angles:
 
 intensity:
   errors:
-    - EchoNoise: {sigma: 0 %, share: 3 %, weak_share: 10 %}   # assumed, from an HDL-32E
+    - EchoNoise: {sigma: 0 %, share: 2 %, weak_share: 20 %}   # assumed, from an Ouster OS1-64
     - Quantization: {step: 0.4 %}                            # 256 levels
 
 points:

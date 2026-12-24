@@ -18,6 +18,7 @@ from noisyboi import (
 )
 from noisyboi.errors import (
     Bias,
+    BlackCorrection,
     Compression,
     DarkCurrent,
     DefectCorrection,
@@ -614,3 +615,68 @@ def test_hdr_camera_reaches_the_range_of_its_datasheet():
     decibels = 20 * np.log10(cam.full_well * cam.span / noise.total(1.0))
     assert 120 < decibels < 125
     assert 20 * np.log10(np.sqrt(cam.full_well)) == pytest.approx(42.8, abs=0.1)
+
+
+def test_a_hot_camera_keeps_its_colors():
+    env, clean = Environment(temperature=70, illuminance=10), gray(0.1)
+    stages = [DarkCurrent(1.0), Digitizer(12)]
+    settings = {"white_balance": (3.2, 1.5), "resolution": (4056, 3040), "longest_exposure": 0.033}
+    tinted, right, none = (
+        camera(electrons=e, **settings).apply(0.0, clean, env=env, seed=1).image.values.mean((0, 1))
+        for e in (stages, [stages[0], BlackCorrection(), stages[1]], stages[1:])
+    )
+    assert tinted[0] - none[0] > 5
+    np.testing.assert_allclose(right, none, atol=0.5)
+
+
+def test_black_correction_keeps_the_noise_of_the_dark_current():
+    env = Environment(temperature=60)
+    stages = [DarkCurrent(100.0, spread=0), ShotNoise(), BlackCorrection(), Digitizer(14)]
+    cam = camera(electrons=stages)
+    count = electrons_of(cam, cam.apply(0.0, gray(0.0), exposure=0.01, seed=1, env=env))
+    assert count.mean() == pytest.approx(0, abs=0.5)
+    assert count.std() == pytest.approx(np.sqrt(100 * 0.01 * 2**5), rel=0.1)
+
+
+def test_defects_are_corrected_before_the_image_is_scaled_down():
+    stages = [HotPixels(0.0001, 1e6), Digitizer(12)]
+    settings = {"resolution": (1600, 1200)}
+    before = camera(electrons=stages, **settings)
+    after = camera(electrons=[*stages, DefectCorrection(30.0)], **settings)
+    dark = [c.apply(0.0, gray(0.1), seed=1).raw.values.astype(float) for c in (before, after)]
+    bad = [(np.abs(x - np.median(x, axis=(0, 1))) > 20).sum() for x in dark]
+    assert bad[0] > 30 and bad[1] < 0.1 * bad[0]
+    # Weak ones that no camera would find stay.
+    weak = [HotPixels(0.001, 1e6), Digitizer(12), DefectCorrection(1e9)]
+    raw = camera(electrons=weak, **settings).apply(0.0, gray(0.0), seed=1).raw.values
+    assert raw.std() > 0
+
+
+def test_a_margin_shows_what_is_beyond_the_edge():
+    rng = np.random.default_rng(0)
+    big = np.repeat(np.repeat(rng.random((35, 45, 3)), 8, 0), 8, 1).astype(np.float32)
+    settings = {"focal": 100.0, "turn_rate": [0, 0, 1.0], "linear": True, "seed": 1}
+    stages = [RollingShutter(), LensDistortion(-0.05), Vignetting(0.5)]
+    cam = camera(light=stages, readout_time=0.05)
+    wide = cam.apply(0.0, big, margin=60, **settings)
+    some = cam.apply(0.0, big[20:-20, 20:-20], margin=40, **settings)
+    none = cam.apply(0.0, big[60:-60, 60:-60], **settings)
+    assert wide.image.values.shape == wide.image.clean.shape == (160, 240, 3)
+    np.testing.assert_allclose(wide.image.values.astype(int), some.image.values, atol=1)
+    middle = np.s_[50:-50, 50:-50]
+    np.testing.assert_allclose(
+        wide.image.values[middle].astype(int), none.image.values[middle], atol=1
+    )
+    assert np.abs(wide.image.values.astype(int) - none.image.values)[:, :5].mean() > 5
+    with pytest.raises(ValueError, match="margin"):
+        cam.apply(0.0, big, margin=200, **settings)
+
+
+def test_a_margin_works_with_every_builtin_camera():
+    clean = (to_srgb(stripes()) * 255).astype(np.uint8)
+    given = {"depth": np.full((120, 160), 30.0), "leds": np.ones((120, 160), int)}
+    env = Environment(rain=20, lens_drops=0.1, lens_dirt=0.1, flicker=0.3)
+    for name in CAMERAS:
+        cam = load(name)
+        frame = cam.apply(1.0, clean, margin=10, velocity=[9, 0, 0], env=env, seed=1, **given)
+        assert frame.image.values.shape == (100, 140, 3)

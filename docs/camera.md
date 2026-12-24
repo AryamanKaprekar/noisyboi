@@ -47,20 +47,43 @@ Pass one image at a time:
 | `focal` | one number | focal length of your image, in pixels | that of the real lens |
 | `velocity`, `turn_rate` | (3,) | the camera's own motion, m/s and rad/s, forward, left and up | no motion blur or skew. `velocity` also needs `depth` |
 | `flow` | (h, w, 2) | how fast each pixel moves right and down, pixels/s; use it if other things move | only the camera's own motion counts |
+| `margin` | one number | pixels on each side of your image to cut off at the end ([see below](#wide-lenses-and-fast-turns)) | the last pixels repeat where something from beyond the edge should show |
 | `leds` | (h, w) | 0, or a number for each LED lamp, such as a traffic light, the same in every frame | LEDs don't flicker |
 | `previous` | the last result | makes auto exposure lag, as when you leave a tunnel | it adapts at once |
 | `exposure`, `gain` | one number each | s, and 1 or more | auto exposure |
 
 Use the same `seed` for every frame of a run: hot pixels stay in place and the noise is new each time.
 Give each camera its own `unit`. Set `illuminance` in `Environment`, as it decides how much noise there
-is. The image keeps the brightness of yours, unless there is too little light for that. Turn off the
-noise, blur, lens effects and auto exposure of your simulator, or you get them twice. CARLA puts blue
-first and adds a fourth channel: use `image[..., 2::-1]`.
+is. The image keeps the brightness of yours, unless there is too little light for that. If a frame is lost, `shot.delivered`
+is False and the image is black. A real program would still show the frame before. Turn off the
+noise, blur, lens effects and auto exposure of your simulator, or you get them twice. For images from CARLA, see
+[its page](carla.md).
 
 An image smaller than the sensor counts as the whole view, scaled down, which averages most of the noise
 away. For one cut out of the middle, set `smaller_images: cropped`. A frame takes about 1 s for each
-megapixel, so scale down where you can. If the lens bends the image, `camera.distort(points, shape)`
+megapixel, and up to 5 s on a laptop, so scale down where you can. If the lens bends the image, `camera.distort(points, shape)`
 moves your labels along.
+
+### Wide lenses and fast turns
+
+A lens that bends the image, a rolling shutter and motion blur show things from just beyond the edge of your image. Render it
+larger, and say by how much with `margin`:
+
+```python
+import numpy as np
+from noisyboi import load
+
+m = 60  # pixels on each side
+focal = 960 / (2 * np.tan(np.radians(90) / 2))  # of the final image, 960 wide and 90 degrees
+wide = 2 * np.degrees(np.arctan((960 + 2 * m) / 2 / focal))  # set your simulator to this angle
+image = my_simulator.render(960 + 2 * m, 540 + 2 * m, wide)
+shot = load("imx477").apply(0.0, image, focal=focal, margin=m, seed=1)  # 960 x 540
+```
+
+The built-in cameras see 51 to 81 degrees from left to right. The settings of `LensDistortion` belong to such a lens. For
+a wider view, use those of your own lens.
+
+### HDR
 
 An HDR camera merges several exposures, so it takes up to three times as long. It only differs from
 other cameras where the image goes above 1, and it needs `flow`, or your own motion, to show ghosts.
@@ -76,7 +99,7 @@ the less there is, the more noise you see.
 |---|---|
 | The sensor itself (`intrinsic`) | [LensDistortion](#lensdistortion), [LensBlur](#lensblur), [LensGlare](#lensglare), [Vignetting](#vignetting), [PixelGain](#pixelgain), [ShotNoise](#shotnoise), [ReadNoise](#readnoise), [RowNoise](#rownoise), [PixelOffset](#pixeloffset) |
 | Its surroundings (`environment`) | [Haze](#haze), [RainStreaks](#rainstreaks), [SnowFlakes](#snowflakes), [LampFlicker](#lampflicker), [LedFlicker](#ledflicker), [LensDirt](#lensdirt), [LensDrops](#lensdrops), [SunVeil](#sunveil), [DarkCurrent](#darkcurrent), [HotPixels](#hotpixels) |
-| Its electronics and program (`system`) | [RollingShutter](#rollingshutter), [MotionBlur](#motionblur), [Digitizer](#digitizer), [DefectCorrection](#defectcorrection), [ShadingCorrection](#shadingcorrection), [WhiteBalance](#whitebalance), [Denoise](#denoise), [ToneMap](#tonemap), [Sharpen](#sharpen), [Compression](#compression) |
+| Its electronics and program (`system`) | [RollingShutter](#rollingshutter), [MotionBlur](#motionblur), [Digitizer](#digitizer), [BlackCorrection](#blackcorrection), [DefectCorrection](#defectcorrection), [ShadingCorrection](#shadingcorrection), [WhiteBalance](#whitebalance), [Denoise](#denoise), [ToneMap](#tonemap), [Sharpen](#sharpen), [Compression](#compression) |
 
 A file lists them in four sections: `light` for the air and the lens, `electrons` for the pixels,
 and `color` and `image` for the processing before and after the brightness curve. The color filters and
@@ -320,7 +343,8 @@ like fine grain that never moves.
 ### DarkCurrent
 
 Heat sets electrons free even without light. In long exposures or a hot camera, dark areas get brighter and noisier. It
-grows with `temperature` in `Environment`.
+grows with `temperature` in `Environment`. Most cameras take the average off again, see
+[BlackCorrection](#blackcorrection).
 
 ![DarkCurrent: clean data, and the same with this error](images/camera/DarkCurrent.webp)
 
@@ -348,6 +372,9 @@ places. They grow with `temperature` in `Environment`.
 - `share`: how many pixels are like this. ppm is a millionth.
 - `rate`, `doubling`: as for `DarkCurrent`.
 - `spread` (1.2): how much they differ from each other.
+
+Cameras replace the worst of them before they scale an image down. So if your image is smaller than the sensor, those that
+[DefectCorrection](#defectcorrection) would find are left out here.
 
 ### ShotNoise
 
@@ -405,6 +432,21 @@ like a faint pattern of upright stripes in the dark.
 ```
 
 - `pixels`, `columns`: how much they differ, in electrons.
+
+### BlackCorrection
+
+Some pixels at the edge of the sensor are covered. The camera takes what they read off all others, so that black stays black in a
+hot camera. Without it, the image gets a purple tint, as red and blue are turned up more than green. The grain of the
+`DarkCurrent` stays.
+
+![BlackCorrection: clean data, and the same with this error](images/camera/BlackCorrection.webp)
+
+```yaml
+# imx477, electrons
+- BlackCorrection
+```
+
+- `share` (1): how much of the average it takes off.
 
 ### Digitizer
 
@@ -597,6 +639,7 @@ open an issue.
 | `RowNoise` | 0.1 to 0.2 electrons | The same study describes it; none was seen on an IMX477 | Same |
 | `PixelGain`, `PixelOffset` | 0.5 to 0.8 %, 0.3 to 0.5 electrons | Typical of modern sensors; offsets of [two sensors like the IMX250](https://pmc.ncbi.nlm.nih.gov/articles/PMC9783237) were larger | Photos of an evenly lit wall, and dark frames |
 | `DarkCurrent`, `HotPixels` | 1 to 2 electrons/s, 20 to 50 in a million | Guesses. Both double every 7 °C | Dark frames of 1 s, cold and warm |
+| `BlackCorrection` | all of the average | The [AR0231AT](https://datasheet.chipsmall.com/AR0231AT7C00XUEA0-DRBR/107759.pdf) does this by default, and the [IMX477](https://www.welectron.com/mediafiles/productimg/arducam/Image_Sensor/IMX477-DS.pdf) has a circuit for it. How exact it is, isn't published | Dark frames, cold and hot |
 | `sensitivity` | 900, 1000 and 170 electrons/lux/s | Pixel size, lens and efficiency. For imx219 from its tuning file | A white sheet with a light meter beside it |
 | `LensBlur` | 0.5 to 0.8 pixels, 0.8 to 1.5 in the corners | Guesses | Photo of a slanted black edge |
 | `LensDistortion` of the Raspberry Pi cameras | under 2 % | Guesses; set your own from a calibration | Your own calibration |
