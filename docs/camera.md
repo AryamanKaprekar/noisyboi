@@ -57,7 +57,7 @@ Give each camera its own `unit`. Set `illuminance` in `Environment`, as it decid
 is. The image keeps the brightness of yours, unless there is too little light for that. If a frame is lost, `shot.delivered`
 is False and the image is black. A real program would still show the frame before. Turn off the
 noise, blur, lens effects and auto exposure of your simulator, or you get them twice. For images from CARLA, see
-[its page](carla.md).
+[the example converter](../examples/sim_converter/README.md).
 
 An image smaller than the sensor counts as the whole view, scaled down, which averages most of the noise
 away. For one cut out of the middle, set `smaller_images: cropped`. A frame takes about 1 s for each

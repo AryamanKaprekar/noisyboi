@@ -66,7 +66,7 @@ Pass one scan at a time, or the time of every point:
 | `behind` | `Surfaces` | what the beams reach through glass or in a mirror ([see below](#glass-mirrors-and-second-returns)) | no mirror images |
 
 Use the same `seed` for every scan of a run: the sensor stays the same and the noise is new each
-time. For data from CARLA, see [its page](carla.md).
+time. For data from CARLA, see [the example converter](../examples/sim_converter/README.md).
 
 **If your simulator doesn't give the incidence**, work it out from the points: `incidence=estimate_incidence(points)`.
 It takes the points beside each one as its surface. In a made-up street with 16, 32 and 64 lasers, at least nine in ten

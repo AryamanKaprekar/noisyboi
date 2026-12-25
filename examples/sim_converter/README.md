@@ -1,11 +1,15 @@
-# CARLA
+# Converter for CARLA
 
-[CARLA](https://carla.org) is a driving simulator. Its axes and formats differ from those of noisyboi, and `from_carla` converts them. It
-needs no CARLA installation, so it also works on recorded data. A dataset may have converted its data already, so
+[CARLA](https://carla.org) is a driving simulator. Its axes and formats differ from those of noisyboi, and
+[`from_carla.py`](from_carla.py) converts them. It is an example and not part of the library, so copy the file next to
+your own script.
+
+It needs no CARLA installation, so it also works on recorded data. A dataset may have converted its data already, so
 check with a scene that you know.
 
 ```python
-from noisyboi import from_carla, load, vehicles
+import from_carla
+from noisyboi import load, vehicles
 
 env = vehicles.car(speed=10)
 turn_rate = from_carla.turn_rates(gyroscope)
@@ -60,6 +64,6 @@ noisyboi expects data without errors. Otherwise you get them twice.
 ## What to choose yourself
 
 - **Weather.** CARLA's rain, fog and clouds go from 0 to 100 without a unit, so there is no true value in mm/h, metres or
-  lux. Choose what fits the scene from the [surroundings](surroundings.md).
-- **Reflectivity.** CARLA doesn't have it. Traffic signs are [far above 1](lidar.md#blooming), and everything else is 0 to 1.
-- **Another number of lasers** than the model, [as shown here](lidar.md#input), and [a margin for wide cameras](camera.md#wide-lenses-and-fast-turns).
+  lux. Choose what fits the scene from the [surroundings](../../docs/surroundings.md).
+- **Reflectivity.** CARLA doesn't have it. Traffic signs are [far above 1](../../docs/lidar.md#blooming), and everything else is 0 to 1.
+- **Another number of lasers** than the model, [as shown here](../../docs/lidar.md#input), and [a margin for wide cameras](../../docs/camera.md#wide-lenses-and-fast-turns).

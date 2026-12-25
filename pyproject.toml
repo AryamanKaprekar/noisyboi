@@ -21,6 +21,7 @@ packages = ["src/noisyboi"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["examples/sim_converter"]
 
 [tool.ruff]
 line-length = 100

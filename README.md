@@ -54,7 +54,7 @@ Each page explains the sensor from scratch, shows what to pass in, and describes
 |---|---|
 | Add weather, light, heat or shaking | Pass an `Environment`, such as `Environment(rain=10)`. See [surroundings](docs/surroundings.md) |
 | Put the sensor on a car or a drone | `load("bmi088", vehicle="car")` with `vehicles.car(speed=15)`. See [car or drone](docs/simulation.md#car-or-drone) |
-| Use data from CARLA | Convert it with `from_carla`. See [CARLA](docs/carla.md) |
+| Use data from CARLA | Copy the [example converter](examples/sim_converter/README.md) into your project |
 | Get each reading as it happens | `load("bmi088", live=True)`. See [live simulation](docs/simulation.md#live-inside-a-simulation) |
 | Describe your own sensor | Write a short [configuration file](docs/configuration.md) and `load("my_sensor.yaml")` |
 | See one error alone | `load("bmi088").only("Bias")` |

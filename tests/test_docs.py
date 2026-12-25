@@ -23,7 +23,11 @@ PAGES = {
     "ThermalCamera": "thermal-camera",
     "EventCamera": "event-camera",
 }
-FILES = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+FILES = [
+    ROOT / "README.md",
+    *sorted((ROOT / "docs").glob("*.md")),
+    *sorted((ROOT / "examples").rglob("*.md")),
+]
 
 
 @cache

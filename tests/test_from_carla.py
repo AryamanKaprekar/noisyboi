@@ -1,7 +1,6 @@
+import from_carla
 import numpy as np
 import pytest
-
-from noisyboi import from_carla
 
 
 def test_axes():

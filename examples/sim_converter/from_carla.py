@@ -1,8 +1,8 @@
 """Turn what the CARLA simulator gives into what noisyboi takes.
 
-It needs only NumPy, and works on live and on recorded data. CARLA's axes point forward, right and
-up, and those of noisyboi forward, left and up. If your dataset has converted its data already,
-don't do it again.
+Copy this file next to your own script. It needs only NumPy, and works on live and on recorded
+data. CARLA's axes point forward, right and up, and those of noisyboi forward, left and up. If your
+dataset has converted its data already, don't do it again.
 """
 
 from __future__ import annotations

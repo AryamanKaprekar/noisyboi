@@ -1,6 +1,6 @@
 """Turn clean sensor data into realistic noisy sensor data."""
 
-from . import errors, from_carla, geo, units, vehicles
+from . import errors, geo, units, vehicles
 from .analysis import allan_deviation
 from .config import ConfigError, builtin_configs, builtin_text, load, parse
 from .core.echoes import EchoContext, Echoes, EchoSource
@@ -79,7 +79,6 @@ __all__ = [
     "builtin_text",
     "errors",
     "estimate_incidence",
-    "from_carla",
     "geo",
     "glass",
     "load",
