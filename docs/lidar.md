@@ -64,6 +64,7 @@ Pass one scan at a time, or the time of every point:
 | `ring` | (n,) | number of the laser | taken from the scan pattern |
 | `speed` | (n,) | m/s away from the sensor, for a 4D LiDAR | taken from the motion |
 | `behind` | `Surfaces` | what the beams reach through glass or in a mirror ([see below](#glass-mirrors-and-second-returns)) | no mirror images |
+| `previous` | the last result | lets `burst` go on from one scan to the next | each scan is lost on its own |
 
 Use the same `seed` for every scan of a run: the sensor stays the same and the noise is new each
 time. For data from CARLA, see [the example converter](../examples/sim_converter/README.md).
@@ -599,7 +600,8 @@ The sensor is mounted slightly rotated. The whole scene tilts, by 17 cm at 100 m
 
 The `transport` section adds the clock, the delay and lost packets, with the same settings as
 [for the IMU](imu.md#transport). One packet holds the points of `packet_time`, about a millisecond, so a lost one
-leaves a small gap.
+leaves a small gap. Without `packet_time`, as for `utm_30lx`, `hfl110` and `aeries_i`, it is a whole scan. For `burst`,
+pass the last result as `previous` then.
 
 ## How close is it to a real sensor?
 

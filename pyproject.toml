@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "noisyboi"
-version = "0.22.0"
+version = "0.23.0"
 description = "Turn clean sensor data into realistic noisy sensor data."
 readme = "README.md"
 license = "MIT"

@@ -27,7 +27,7 @@ Mistakes, including wrong units, are reported with their place in the file.
 
 The comments in each file say which values are from the datasheet, which are measured and which are
 assumed. The page of each sensor lists the assumed ones and what would settle them.
-The built-in sensors lose a few packets: 0.1 % for the IMUs, LiDARs, radars and cameras of all kinds, and 2 % for
+The built-in sensors lose a few packets: 0.1 % for the IMUs, LiDARs, radars and cameras of all kinds, and 0.3 % for
 GNSS. Drop the `transport` section or set `dropout: 0` if your program cannot handle NaN.
 
 ## Built-in sensors

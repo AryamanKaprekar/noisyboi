@@ -365,6 +365,21 @@ def test_lost_frames_are_marked():
     assert not cam.apply(30.0, wall(), seed=1, previous=lost[0]).image.values.std() == 0
 
 
+@pytest.mark.parametrize("burst", [1, 5])
+def test_burst_loses_frames_in_a_row(burst):
+    cam = load("lepton_3_5")
+    cam = replace(cam, transport=replace(cam.transport, dropout=0.2, burst=burst))
+    frame, lost, frozen = None, [], 0
+    for i in range(2000):
+        frame = cam.apply(i / 9, wall(shape=(8, 8)), seed=1, previous=frame)
+        lost.append(not frame.delivered)
+        frozen += frame.frozen
+    gaps = np.count_nonzero(np.diff([False, *lost]) & lost)
+    assert np.mean(lost) == pytest.approx(0.2, abs=0.05)
+    assert np.sum(lost) / gaps == pytest.approx(burst, rel=0.25)
+    assert 0 < frozen < 200
+
+
 @pytest.mark.parametrize(
     ("image", "message"),
     [

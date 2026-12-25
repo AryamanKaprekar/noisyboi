@@ -41,7 +41,8 @@ class RadarResult(Result):
     It is -1 for false ones, and for a ghost it is the object that the ghost belongs to.
     ``cause`` says what each one is: "object", "ghost", "clutter", "rain", "snow", "noise" or
     "interference". ``hit`` is True for objects. ``seen`` has one row per point that you passed
-    in, True where it is part of a detection.
+    in, True where it is part of a detection. ``lost`` is True if the whole
+    scan was lost on its way.
     """
 
     def __init__(
@@ -50,11 +51,14 @@ class RadarResult(Result):
         source: np.ndarray,
         cause: np.ndarray,
         seen: np.ndarray,
+        t: float,
+        lost: bool,
     ):
         super().__init__(channels)
         self.source = source
         self.cause = cause
         self.seen = seen
+        self.t, self.lost = t, lost
 
     @property
     def hit(self) -> np.ndarray:
@@ -88,6 +92,9 @@ class Radar(Sensor):
     ``merge_neighbours: false`` each of these cells is reported, so an object gives more of them.
     With ``sees_still: false`` the radar leaves out all that neither comes closer nor moves away,
     as programs for indoor use do to get rid of walls.
+
+    ``beam_height`` is the height of the whole beam. False alarms, rain and snow appear anywhere
+    in it.
     """
 
     specs = {
@@ -190,6 +197,7 @@ class Radar(Sensor):
         turn_rate: ArrayLike | None = None,
         walls: Sequence[Wall] = (),
         height: float | None = None,
+        previous: RadarResult | None = None,
         env: Environment | None = None,
         seed: int | None = None,
     ) -> RadarResult:
@@ -205,6 +213,7 @@ class Radar(Sensor):
         - ``velocity`` (m/s) and ``turn_rate`` (rad/s): the radar's own motion, along its axes
         - ``walls``: flat surfaces that act as mirrors, for ghost objects
         - ``height`` of the radar above flat ground, for echoes that also bounce off it
+        - ``previous``: the result of the scan before, so that ``burst`` can lose several in a row
 
         Use the same ``seed`` for all scans of one run: the radar stays the same, and the noise is
         still new for each ``t``.
@@ -213,6 +222,8 @@ class Radar(Sensor):
         points, rcs, velocities = _checked(points, rcs, velocities)
         if np.ndim(t) or not np.isfinite(t):
             raise ValueError("t must be one number, the time of the scan in seconds")
+        if previous is not None and t <= previous.t:
+            raise ValueError("previous must be an earlier scan")
         own_velocity, own_turn = _vector(velocity, "velocity"), _vector(turn_rate, "turn_rate")
         distance = np.linalg.norm(points, axis=1)
         direction = points / distance[:, None]
@@ -254,6 +265,7 @@ class Radar(Sensor):
             speed=speed,
             wavelength=_LIGHT / self.frequency,
             cell=(self.range_resolution, self.azimuth_resolution, elevation_cell),
+            beam_height=self.beam_height,
             reach=self.reach,
             view=self.view,
             height=height,
@@ -274,12 +286,25 @@ class Radar(Sensor):
         truth[source >= 0] = clean[source[source >= 0]]
         ctx = self._describe(ctx, y, source, cause, t, env, seed)
         ctx = replace(ctx, signal=y[:, STRENGTH] / y[:, NOISE], distance=y[:, RANGE])
-        channels, delivered = self._measure(x[lead], y, truth, ctx, seed)
+        # The scan travels as one packet, which can also be lost if it holds no detection.
+        packet = ctx.t if len(ctx.t) else np.array([float(t)])
+        link = send(
+            self.transport,
+            packet,
+            ctx.since_start if len(ctx.t) else np.zeros(1),
+            0.0,
+            key,
+            seed,
+            None if previous is None else previous.lost,
+        )
+        lost = not link[2].any()
+        link = tuple(a[: len(ctx.t)] for a in link)
+        channels, delivered = self._measure(x[lead], y, truth, ctx, seed, link)
         order = np.argsort(-ctx.signal, kind="stable")
         channels = {name: _reorder(c, order) for name, c in channels.items()}
         if not delivered.all():
             seen &= bool(delivered.any())
-        return RadarResult(channels, source[order], cause[order].astype(str), seen)
+        return RadarResult(channels, source[order], cause[order].astype(str), seen, float(t), lost)
 
     def _describe(self, ctx, x, source, cause, t, env, seed) -> EchoContext:
         """The context for a table of echoes."""
@@ -461,8 +486,9 @@ class Radar(Sensor):
             out |= measured < peak[group] * 10 ** (-self.angle_contrast / 10)
         return out
 
-    def _measure(self, lead, y, truth, ctx, seed):
-        """Read out the detections. ``lead`` is the strongest echo in each."""
+    def _measure(self, lead, y, truth, ctx, seed, link):
+        """Read out the detections. ``lead`` is the strongest echo in each, ``link`` what ``send``
+        returned."""
         flat = np.array([1, 1 if self.dimensions == 4 else 0])
         angles = [AZIMUTH, ELEVATION]
         values, errors, clean = {}, {}, {}
@@ -503,10 +529,8 @@ class Radar(Sensor):
         values["signal"], clean["signal"] = signal, np.full_like(signal, np.nan)
         errors["signal"] = {}
 
-        packet = 0.0
-        since = ctx.since_start
-        stamps, arrival, delivered = send(self.transport, ctx.t, since, packet, ctx.key, seed)
-        delivered &= ~np.isnan(values["points"]).any(axis=1)
+        stamps, arrival, delivered = link
+        delivered = delivered & ~np.isnan(values["points"]).any(axis=1)
         channels = {}
         for name in ("points", "range", "angles", "speed", "rcs", "signal"):
             if name in values:

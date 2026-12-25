@@ -412,6 +412,19 @@ def test_lost_frames_are_marked():
     assert kept.image.t_arrival > kept.t
 
 
+@pytest.mark.parametrize("burst", [1, 5])
+def test_burst_loses_frames_in_a_row(burst):
+    cam = load("imx219")
+    cam = replace(cam, transport=replace(cam.transport, dropout=0.2, burst=burst))
+    image, frame, lost = gray(0.5, (8, 8)), None, []
+    for i in range(2000):
+        frame = cam.apply(i / 30, image, seed=1, previous=frame)
+        lost.append(not frame.delivered)
+    gaps = np.count_nonzero(np.diff([False, *lost]) & lost)
+    assert np.mean(lost) == pytest.approx(0.2, abs=0.05)
+    assert np.sum(lost) / gaps == pytest.approx(burst, rel=0.25)
+
+
 def test_groups_and_custom_errors():
     @dataclass(frozen=True)
     class Invert(Stage):

@@ -155,13 +155,18 @@ def _noise_echoes(
     rcs: float = -math.inf,
     rcs_spread: float = 0.0,
     faintest: float = 1.5,
+    highest: float | None = None,
 ) -> np.ndarray:
-    """Echoes at random places in view, at least ``faintest`` times as strong as the noise."""
+    """Echoes at random places in view, at least ``faintest`` times as strong as the noise.
+
+    They lie up to ``highest`` above and below the middle, by default anywhere in the beam.
+    """
     side = math.sin(min(ctx.view, math.pi / 2))
     azimuth = np.arcsin(rng.uniform(-side, side, n))
     if ctx.view > math.pi / 2:
         azimuth = rng.uniform(-ctx.view, ctx.view, n)
-    elevation = ctx.cell[2] * rng.uniform(-1, 1, n)
+    highest = ctx.beam_height / 2 if highest is None else highest
+    elevation = highest * rng.uniform(-1, 1, n)
     distance = np.maximum(reach * rng.random(n), ctx.cell[0])
     strength = faintest + rng.standard_exponential(n)
     size = _from_db(rcs + rcs_spread * rng.standard_normal(n))
@@ -230,7 +235,7 @@ class RoadClutter(EchoSource):
         rng = ctx.point_rng()
         n = rng.poisson(self.count)
         reach, look = min(self.reach, ctx.reach), (self.rcs, self.rcs_spread, self.faintest)
-        rows = _noise_echoes(rng, n, ctx, reach, 0.0, *look)
+        rows = _noise_echoes(rng, n, ctx, reach, 0.0, *look, highest=ctx.cell[2])
         flat = np.cos(rows[:, ELEVATION])
         toward = np.column_stack(
             [flat * np.cos(rows[:, AZIMUTH]), flat * np.sin(rows[:, AZIMUTH]), rows[:, ELEVATION]]

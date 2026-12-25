@@ -49,7 +49,7 @@ Pass one image at a time:
 | `flow` | (h, w, 2) | how fast each pixel moves right and down, pixels/s; use it if other things move | only the camera's own motion counts |
 | `margin` | one number | pixels on each side of your image to cut off at the end ([see below](#wide-lenses-and-fast-turns)) | the last pixels repeat where something from beyond the edge should show |
 | `leds` | (h, w) | 0, or a number for each LED lamp, such as a traffic light, the same in every frame | LEDs don't flicker |
-| `previous` | the last result | makes auto exposure lag, as when you leave a tunnel | it adapts at once |
+| `previous` | the last result | makes auto exposure lag, as when you leave a tunnel, and lets `burst` lose several frames in a row | it adapts at once, and frames are lost one by one |
 | `exposure`, `gain` | one number each | s, and 1 or more | auto exposure |
 
 Use the same `seed` for every frame of a run: hot pixels stay in place and the noise is new each time.
@@ -568,7 +568,8 @@ JPEG and video throw away detail to save space. This leaves small squares and sm
 - `quality`: 1 to 100, as in most programs.
 
 The `transport` section adds the clock, the delay and lost packets, with the same settings as
-[for the IMU](imu.md#transport). A lost packet is a whole frame.
+[for the IMU](imu.md#transport). A lost packet is a whole frame. For `burst`, pass the last result as `previous`,
+also if that frame was lost.
 
 Ghosts of an HDR camera, and the jump in noise between two exposures, have no entry, because they follow from
 `exposures` and `exposure_ratio` in the file.

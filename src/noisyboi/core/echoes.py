@@ -42,6 +42,7 @@ class EchoContext(ScanContext):
     speed: np.ndarray = field(kw_only=True)  # (n,) away from the sensor, m/s
     wavelength: float = field(kw_only=True)  # m
     cell: tuple[float, float, float] = field(kw_only=True)  # range (m), azimuth, elevation (rad)
+    beam_height: float = field(kw_only=True)  # rad
     reach: float = field(kw_only=True)  # furthest range, m
     view: float = field(kw_only=True)  # half of the width of the view, rad
     height: float | None = field(kw_only=True)  # of the radar above the ground, m

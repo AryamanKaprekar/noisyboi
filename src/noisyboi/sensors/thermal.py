@@ -169,7 +169,8 @@ class ThermalCamera(ImageSensor):
           out if ``temperature`` already is what each surface looks like.
         - ``unit``: a name or number for each camera on the robot, so that they differ
         - ``previous``: the frame before. The camera then remembers when it corrected its pixels,
-          freezes while it does so, and takes time to change its contrast.
+          freezes while it does so, takes time to change its contrast, and can lose several
+          frames in a row with ``burst``.
         - ``correct``: close the shutter now
         - ``depth``: (h, w) distance along the view in m, infinite for the sky. For air, fog and
           rain, and for the tails of things that pass by.
@@ -223,7 +224,8 @@ class ThermalCamera(ImageSensor):
         corrected, shutter = self._correct(t, own_heat, previous, correct)
         frozen = previous is not None and t - corrected < self.correction_time
         if frozen:
-            return self._send(t, previous._seen, clean, previous, corrected, shutter, key, own)
+            seen = previous._seen
+            return self._send(t, seen, clean, previous, True, corrected, shutter, key, own)
 
         rows = self.readout_time * ((np.arange(shape[0]) + 0.5) / shape[0] - 0.5)
         half = 0.5 * self.readout_time + 5 * self.time_constant
@@ -285,7 +287,7 @@ class ThermalCamera(ImageSensor):
                 np.float32
             ),
         }
-        return self._send(t, seen, clean, None, corrected, shutter, key, own, curve)
+        return self._send(t, seen, clean, previous, False, corrected, shutter, key, own, curve)
 
     def _scale(self, width: int) -> float:
         return self.resolution[0] / width if self.smaller_images == "resized" else 1.0
@@ -329,9 +331,12 @@ class ThermalCamera(ImageSensor):
         both = np.linspace(min(low, old[0][0]), max(high, old[0][-1]), 1025)
         return both, share * np.interp(both, edges, grays) + (1 - share) * np.interp(both, *old)
 
-    def _send(self, t, seen, clean, previous, corrected, shutter, key, own, curve=None):
-        """The result, on its way to the program. ``previous`` is given while it is frozen."""
-        stamp, arrival, arrived = send(self.transport, np.array([t]), np.zeros(1), 0.0, key, own)
+    def _send(self, t, seen, clean, previous, frozen, corrected, shutter, key, own, curve=None):
+        """The result, on its way to the program. It repeats ``previous`` while it is ``frozen``."""
+        lost = None if previous is None else not previous.delivered
+        stamp, arrival, arrived = send(
+            self.transport, np.array([t]), np.zeros(1), 0.0, key, own, lost
+        )
         channels = {}
         for name, values in seen.items():
             if not arrived[0]:
@@ -345,8 +350,8 @@ class ThermalCamera(ImageSensor):
                 clean=clean,
                 errors={},
             )
-        curve = previous._curve if previous is not None else curve
-        return ThermalFrame(channels, t, corrected, shutter, previous is not None, curve, seen)
+        curve = previous._curve if frozen else curve
+        return ThermalFrame(channels, t, corrected, shutter, frozen, curve, seen)
 
 
 def _read(image: ArrayLike) -> np.ndarray:

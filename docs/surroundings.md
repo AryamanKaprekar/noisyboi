@@ -64,7 +64,7 @@ The defaults are an open sky on a calm day.
 | `reflections` | signals bouncing off buildings: about 0.4 for San Francisco by car, 0.7 for a European street on foot, 1 for Hong Kong, about 7 for its deepest streets |
 | `signal_loss` | signals weakened by something in the way, in dB (see below) |
 | `jamming` | interference that drowns the signals, in dB; it adds to `signal_loss` |
-| `ionosphere` | 1 on an ordinary day, 2 to 3 in a solar storm (assumed) |
+| `ionosphere` | 1 on an ordinary day, 2 to 3 in a solar storm (assumed). `neo_m8p` doesn't react to it |
 | `spoofing` | a false offset sent by an attacker, in m |
 | `base_distance` | distance to the RTK base station, in m |
 | `correction_age` | time since the last RTK correction arrived, in s; above 60 s only metres are left |

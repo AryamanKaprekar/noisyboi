@@ -141,15 +141,17 @@ class Transport:
         t: np.ndarray,
         rng: np.random.Generator | None = None,
         memory: Memory | None = None,
+        lost: bool | None = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return the reported timestamps, the arrival times and which packets arrived.
 
         Call ``draw`` first if the clock has ``Random`` settings. Pass a ``memory`` instead of
-        ``rng`` to go on with the packets of a live sensor.
+        ``rng`` to go on with the packets of a live sensor. ``lost`` says whether the packet before
+        these was lost, if that is known, so that a gap can go on.
         """
         n = len(t)
         if memory is None:
-            memory, rngs = {}, (rng, rng, rng)
+            memory, rngs = {"lost": lost}, (rng, rng, rng)
         else:
             rngs = [memory.rng(name) for name in ("jitter", "extra", "chance")]
         jitter, extra = rngs[0].standard_normal(n), rngs[1].standard_exponential(n)

@@ -210,6 +210,7 @@ class Camera(ImageSensor):
         - ``unit``: a name or number for each camera on the robot. Two of the same kind differ in
           their hot pixels and noise only if this differs, or the seed.
         - ``previous``: the frame before, so that auto exposure takes time to follow a change
+          and ``burst`` can lose several frames in a row
         - ``exposure`` (s) and ``gain``: set them yourself instead of by auto exposure
         - ``depth``: (h, w) distance along the view in m, infinite for the sky. For fog and rain,
           and for the blur of things that pass by.
@@ -314,7 +315,10 @@ class Camera(ImageSensor):
         x = self._run("image", to_srgb(x) if self.curve == "srgb" else x, ctx, own)
         out = np.round(np.clip(x, 0, 1) * 255).astype(np.uint8)
 
-        stamp, arrival, arrived = send(self.transport, np.array([t]), np.zeros(1), 0.0, key, own)
+        lost = None if previous is None else not previous.delivered
+        stamp, arrival, arrived = send(
+            self.transport, np.array([t]), np.zeros(1), 0.0, key, own, lost
+        )
         after = sum(exposure / self.exposure_ratio**k for k in range(1, int(self.exposures)))
         arrival = arrival + (self.readout_time + exposure) / 2 + after
         channels = {

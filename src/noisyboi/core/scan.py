@@ -108,8 +108,12 @@ def send(
     packet_time: float,
     key: int,
     seed: int,
+    lost: bool | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Timestamps, arrival times and which points arrived, packet by packet."""
+    """Timestamps, arrival times and which points arrived, packet by packet.
+
+    ``lost`` says whether the packet before these was lost, if that is known.
+    """
     packet = t - since_start
     if packet_time:
         packet = packet + (np.floor(since_start / packet_time) + 1) * packet_time
@@ -122,5 +126,6 @@ def send(
     # The clock has been drifting since the sensor was switched on.
     offset = transport.clock_offset + transport.clock_drift * ends[0]
     transport = replace(transport, clock_offset=offset)
-    stamps, arrival, delivered = transport.apply(ends, stream(seed, "transport", str(key)))
+    rng = stream(seed, "transport", str(key))
+    stamps, arrival, delivered = transport.apply(ends, rng, lost=lost)
     return t + (stamps - ends)[index], arrival[index], delivered[index]

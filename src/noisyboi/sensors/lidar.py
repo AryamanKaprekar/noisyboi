@@ -51,7 +51,8 @@ class ScanResult(Result):
 
     ``hit`` is False where the point isn't from the surface in ``points``: it is missing, or comes
     from rain, fog, glare, a mirror image or similar. ``second`` is the scan of second returns if
-    the LiDAR reports them, with the same rows, and None otherwise.
+    the LiDAR reports them, with the same rows, and None otherwise. ``lost`` is True if the last
+    packet of the scan was lost on its way.
     """
 
     def __init__(
@@ -59,10 +60,13 @@ class ScanResult(Result):
         channels: dict[str, ChannelResult],
         hit: np.ndarray,
         second: ScanResult | None = None,
+        t: float = -math.inf,
+        lost: bool | None = None,
     ):
         super().__init__(channels)
         self.hit = hit
         self.second = second
+        self.t, self.lost = t, lost
 
 
 @dataclass(frozen=True)
@@ -195,6 +199,7 @@ class LiDAR(Sensor):
         turn_rate: ArrayLike | None = None,
         velocities: ArrayLike | None = None,
         behind: Surfaces | Sequence[Surfaces] = (),
+        previous: ScanResult | None = None,
         env: Environment | None = None,
         seed: int | None = None,
     ) -> ScanResult:
@@ -222,6 +227,9 @@ class LiDAR(Sensor):
         ``behind`` says what else the beams reach, through glass or by way of a mirror. Weaker
         returns lose against stronger ones, unless the LiDAR reports several.
 
+        ``previous`` is the result of the scan before. With it, ``burst`` can go on from one scan
+        to the next, which matters most where a packet holds a whole scan.
+
         Use the same ``seed`` for all scans of one run: the offsets of each laser stay the same,
         and the noise is still new for each ``t``.
         """
@@ -233,6 +241,11 @@ class LiDAR(Sensor):
         distance, direction = _split(points, directions)
         moving = any(x is not None for x in (velocity, turn_rate, velocities))
         t, since_start = self._times(t, direction, moving)
+        begin = -math.inf if previous is None else previous.t
+        if n:
+            begin = float(np.min(t - since_start))
+            if previous is not None and begin <= previous.t:
+                raise ValueError("previous must be an earlier scan")
         if incidence is None and self._needs_incidence and not np.all(np.isnan(distance)):
             warnings.warn(
                 "Without incidence, every surface counts as facing the sensor, so slanted ones "
@@ -319,9 +332,13 @@ class LiDAR(Sensor):
             strongest, other = _strongest(echo, self.return_gap)
             echo, errors = strongest, {"echo": strongest - clean["echo"]}
         seen, hit = _source(ctx, echo, further)
-        channels, delivered = self._measure(echo, errors, clean, seen, key, seed)
+        lost = None if previous is None else previous.lost
+        link = send(self.transport, t, since_start, self.packet_time, key, seed, lost)
+        if n:
+            lost = not link[2][np.argmax(t)]
+        channels, delivered = self._measure(echo, errors, clean, seen, seed, link)
         if self.returns == 1:
-            return ScanResult(channels, hit & delivered)
+            return ScanResult(channels, hit & delivered, None, begin, lost)
 
         seen, second_hit = _source(replace(ctx, key=ctx.key + 1), other, further)
         found = {"echo": other, "range": other[:, :1], "angles": clean["angles"]}
@@ -331,8 +348,9 @@ class LiDAR(Sensor):
         if "intensity" in clean:
             found["intensity"] = other[:, 1:2] * rated * other[:, :1] ** 2
         errors = {"echo": np.zeros_like(other)}
-        channels_2, arrived = self._measure(other, errors, found, seen, key, seed)
-        return ScanResult(channels, hit & delivered, ScanResult(channels_2, second_hit & arrived))
+        channels_2, arrived = self._measure(other, errors, found, seen, seed, link)
+        second = ScanResult(channels_2, second_hit & arrived, None, begin, lost)
+        return ScanResult(channels, hit & delivered, second, begin, lost)
 
     def _further(
         self, surface: Surfaces, ctx: ScanContext, away: np.ndarray
@@ -367,10 +385,10 @@ class LiDAR(Sensor):
         echo_errors: dict[str, np.ndarray],
         clean: dict[str, np.ndarray],
         ctx: ScanContext,
-        key: int,
         seed: int,
+        link: tuple[np.ndarray, np.ndarray, np.ndarray],
     ) -> tuple[dict[str, ChannelResult], np.ndarray]:
-        """Read out one return of each beam."""
+        """Read out one return of each beam. ``link`` is what ``send`` returned."""
         t, direction, rated = ctx.t, ctx.direction, ctx.rated_signal
         values = {"signal": echo[:, 1:2]}
         errors = {"signal": {k: e[:, 1:2] for k, e in echo_errors.items()}}
@@ -394,10 +412,8 @@ class LiDAR(Sensor):
         )
 
         clean = {**clean, "signal": clean["echo"][:, 1:2]}
-        stamps, arrival, delivered = send(
-            self.transport, t, ctx.since_start, self.packet_time, key, seed
-        )
-        delivered &= ~np.isnan(values["points"]).any(axis=1)
+        stamps, arrival, delivered = link
+        delivered = delivered & ~np.isnan(values["points"]).any(axis=1)
         channels = {}
         for name in ("points", "range", "angles", "signal", "intensity", "speed"):
             if name in values:

@@ -26,7 +26,7 @@ rated_rcs: 10 dBsm            # assumed
 threshold: 12 dB              # assumed
 reach: 8 m                    # gantry; a program for more range has coarser steps
 view: 60 deg                  # assumed
-beam_height: 60 deg           # assumed
+beam_height: 90 deg           # assumed
 range_resolution: 6.33 cm     # gantry
 azimuth_resolution: 11.3 deg  # ColoRadar
 elevation_resolution: 45 deg  # ColoRadar

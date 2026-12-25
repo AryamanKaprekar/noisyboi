@@ -50,7 +50,7 @@ Pass one image at a time:
 | `t` | one number | seconds since the camera was switched on | required |
 | `temperature` | (h, w) | °C of each surface | required |
 | `emissivity` | one number, or (h, w) | how well a surface sends out heat ([see below](#thermal-camera)) | `temperature` is what each surface looks like |
-| `previous` | the last result | the camera remembers when it corrected its pixels, freezes while it does, and adapts its contrast slowly | each frame stands alone |
+| `previous` | the last result | the camera remembers when it corrected its pixels, freezes while it does, and adapts its contrast slowly. `burst` can lose several frames in a row | each frame stands alone |
 | `correct` | `True` | close the shutter now | only when it is due |
 | `depth`, `focal`, `velocity`, `turn_rate`, `flow`, `unit` | | as for a camera | as for a camera. Without `depth`, clear air takes no heat away either |
 
@@ -374,7 +374,8 @@ The camera makes edges stand out in the gray picture. Thin bright and dark lines
 - `radius` (1): how wide, in pixels.
 
 The `transport` section adds the clock, the delay and lost packets, with the same settings as
-[for the IMU](imu.md#transport). A lost packet is a whole frame.
+[for the IMU](imu.md#transport). A lost packet is a whole frame. For `burst`, pass the last result as `previous`,
+also if that frame was lost.
 
 ### How the fixed pattern grows
 

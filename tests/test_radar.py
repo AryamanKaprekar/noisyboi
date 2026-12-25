@@ -427,3 +427,37 @@ def test_a_wall_makes_about_as_many_ghosts_as_in_real_scenes(name):
         causes.append(sensor.apply(k + 1.0, some.points, **given, walls=[wall], seed=1).cause)
     causes = np.concatenate(causes)
     assert 0.08 < (causes == "ghost").sum() / (causes == "object").sum() < 0.4
+
+
+def _gaps(lost):
+    """The share that was lost, and how many in a row on average."""
+    return np.mean(lost), np.sum(lost) / np.count_nonzero(np.diff([False, *lost]) & lost)
+
+
+@pytest.mark.parametrize("burst", [1, 5])
+@pytest.mark.parametrize("rcs", [20, -90])  # seen, and too weak to be seen
+def test_burst_loses_scans_in_a_row(burst, rcs):
+    radar = load("ars408").only("Transport")
+    radar = replace(radar, transport=replace(radar.transport, dropout=0.2, burst=burst))
+    scan, lost = None, []
+    for i in range(3000):
+        scan = radar.apply(i / 10, [[20.0, 0, 0]], rcs=[rcs], previous=scan, seed=1)
+        assert len(scan.points.t) == (rcs > 0)
+        assert scan.points.delivered.all() != scan.lost or rcs < 0
+        lost.append(scan.lost)
+    share, gap = _gaps(lost)
+    assert share == pytest.approx(0.2, abs=0.04)
+    assert gap == pytest.approx(burst, rel=0.2)
+    with pytest.raises(ValueError, match="earlier"):
+        radar.apply(1.0, [[20.0, 0, 0]], rcs=[0], previous=scan)
+
+
+def test_false_alarms_fill_the_height_of_a_4d_beam():
+    radar = load("frgen21").only("FalseAlarms")
+    radar = radar.with_pipeline("echo", Pipeline([FalseAlarms(count=200)]))
+    for height in (10, 40):
+        seen = replace(radar, beam_height=np.radians(height)).apply(
+            0.0, [[50.0, 0, 0]], rcs=[-90], seed=1
+        )
+        up = np.degrees(seen.angles.values[seen.cause == "noise", 1])
+        assert 0.4 * height < np.abs(up).max() < 0.5 * height + 1

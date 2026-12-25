@@ -449,3 +449,18 @@ def test_davis346_is_more_sensitive_on_a_car():
     drone, car = load("davis346"), load("davis346", vehicle="car")
     assert car.brighter < drone.brighter
     assert car.darker < drone.darker
+
+
+def test_burst_goes_on_from_image_to_image():
+    camera = load("evk4").only("Transport")
+    camera = replace(camera, transport=replace(camera.transport, dropout=0.2, burst=10))
+    events, lost = None, []
+    for i in range(3000):  # each image is one packet
+        image = np.full((8, 8, 3), 0.2 + 0.6 * (i % 2))
+        events = camera.apply(i / 1000, image, linear=True, previous=events, seed=1)
+        if len(events.events.t):
+            lost.append(not events.events.delivered[-1])
+    assert len(lost) > 2000
+    gaps = np.count_nonzero(np.diff([False, *lost]) & lost)
+    assert np.mean(lost) == pytest.approx(0.2, abs=0.06)
+    assert np.sum(lost) / gaps == pytest.approx(10, rel=0.3)

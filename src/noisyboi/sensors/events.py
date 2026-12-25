@@ -58,6 +58,7 @@ class _Memory:
     read_until: float = -math.inf  # when the readout is done with all events so far, s
     scan: float = 0.0  # time to go once through all rows, or 0 if none has to wait, s
     shake: tuple[int, np.ndarray, np.ndarray] | None = None
+    lost: bool | None = None  # whether the last packet was lost on its way
 
 
 class Events(Result):
@@ -541,8 +542,10 @@ class EventCamera(Sensor):
     def _result(self, rows, start, t, clean, memory, ctx, seed) -> Events:
         at = np.maximum(rows[:, 0], start)
         stamp, arrival, arrived = send(
-            self.transport, at, at - start, self.packet_time, ctx.key, seed
+            self.transport, at, at - start, self.packet_time, ctx.key, seed, memory.lost
         )
+        if len(at):
+            memory.lost = not arrived[-1]
         values = rows[:, 1:4].astype(np.int32)
         values[~arrived] = (-1, -1, 0)
         channel = ChannelResult(

@@ -25,7 +25,7 @@ from .sensors.reflections import Surfaces, bounce, glass, mirror_images, water
 from .sensors.targets import Scatterers, Wall, box_echoes, surface_rcs
 from .sensors.thermal import ThermalCamera, ThermalFrame
 
-__version__ = "0.22.0"
+__version__ = "0.23.0"
 
 __all__ = [
     "Beams",

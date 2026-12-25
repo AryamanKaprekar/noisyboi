@@ -641,7 +641,7 @@ class MotionDistortion(Stage):
     group = "system"
 
     def apply(self, x: np.ndarray, ctx: ScanContext) -> np.ndarray:
-        if not ctx.moving:
+        if not ctx.moving or not len(x):
             return x
         turned = Rotation.from_rotvec(ctx.since_start[:, None] * ctx.turn_rate)
         passed = ctx.since_start[:, None] * (ctx.surface_velocity - ctx.velocity)
@@ -657,5 +657,7 @@ class Shake(Stage):
     group = "environment"
 
     def apply(self, x: np.ndarray, ctx: ScanContext) -> np.ndarray:
+        if not len(x):
+            return x
         turned = Rotation.from_rotvec(ctx.env["shake_angle"])
         return np.where(ctx.hit[:, None], turned.inv().apply(x), x)

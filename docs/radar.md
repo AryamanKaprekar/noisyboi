@@ -61,7 +61,7 @@ neither comes closer nor moves away. On the IWR6843 both are options of
 `load("iwr6843")` uses neither, because a hovering drone would lose sight of the ground. Use
 `load("iwr6843", vehicle="fixed")` for one on a wall or tripod that watches what moves.
 
-`reach`, `rated_range` and `view`. The `ars408` is two in one: wide nearby, narrow and far ahead.
+How far and how wide a radar sees is set by `reach`, `rated_range`, `view` and `beam_height`. The `ars408` is two in one: wide nearby, narrow and far ahead.
 
 A spinning radar gives an image in reality, and most programs first pick the bright spots out of it.
 `cir304` gives those spots, not the image.
@@ -82,6 +82,7 @@ Pass one scan at a time. Axes are forward, left and up from the radar:
 | `velocity`, `turn_rate` | (3,) | the radar's own motion, m/s and rad/s | it stands still |
 | `walls` | list of `Wall` | guardrails and house fronts that act as mirrors | no ghosts by way of walls |
 | `height` | one number | m, of the radar above the ground | no fading from waves that bounce off the road |
+| `previous` | the last result | lets `burst` lose several scans in a row | scans are lost one by one |
 
 ## Describe the scene to a radar
 
@@ -444,7 +445,7 @@ shows 1 after 12. Most radars correct this, and sometimes get it wrong.
 
 - `lowest`, `span`: the speeds that it can tell apart go from `lowest` to `lowest` plus `span`.
 - `chance`: the share of the detections that are one `span` off even so. Leave it out for a radar that corrects
-  nothing.
+  nothing. With it, `lowest` has no effect.
 
 ### FrameMisalignment
 
@@ -488,7 +489,8 @@ The road shakes the radar while it turns, which moves the points to and fro. It 
 It has no settings of its own.
 
 The `transport` section adds the clock, the delay and lost packets, with the same settings as
-[for the IMU](imu.md#transport). A lost packet is a whole scan.
+[for the IMU](imu.md#transport). A lost packet is a whole scan. For `burst`, pass the last result as `previous`,
+also if that scan was lost.
 
 ## How close is it to a real sensor?
 

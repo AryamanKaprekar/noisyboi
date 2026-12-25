@@ -878,3 +878,41 @@ def test_moving_objects_and_the_own_vehicle_in_a_distorted_scan():
     np.testing.assert_allclose(out.speed.values, -25)
     with pytest.raises(ValueError, match="velocities"):
         spinning().apply(3, points, velocities=[1, 2, 3], seed=0)
+
+
+@pytest.mark.parametrize("name", ["utm_30lx", "hfl110", "aeries_i", "vlp_16"])
+def test_burst_goes_on_from_scan_to_scan(name):
+    lidar = load(name).only("Transport")
+    one_packet = not lidar.packet_time
+    burst = 5 if one_packet else 400
+    lidar = replace(lidar, transport=replace(lidar.transport, dropout=0.2, burst=burst))
+    way = lidar.beams(0.0).directions
+    way = way[:: max(1, len(way) // 2000)] if one_packet else way[:: len(way) // 200]
+    scan, lost, seams = None, [], []
+    for i in range(2000 if one_packet else 600):
+        before = scan and scan.lost
+        scan = lidar.apply(i / 10, 5 * way[:50] if one_packet else 5 * way, previous=scan, seed=1)
+        first = np.argmin(scan.points.t_true)
+        lost.append(not scan.points.delivered[first])
+        seams.append(before == lost[-1])
+    lost = np.array(lost)
+    if one_packet:
+        assert np.mean(lost) == pytest.approx(0.2, abs=0.05)
+        gaps = np.count_nonzero(np.diff([False, *lost]) & lost)
+        assert lost.sum() / gaps == pytest.approx(burst, rel=0.25)
+    else:
+        assert np.mean(seams[1:]) > 0.98  # with new luck for each scan it would be 0.68
+
+
+@pytest.mark.parametrize("name", LIDARS)
+def test_an_empty_scan_of_a_moving_lidar(name):
+    env = Environment(rain=20, fog_visibility=100, sunlight=1, angular_vibration=[0.1, 0.1, 0.1])
+    lidar, nothing = load(name), (np.empty(0), np.empty((0, 3)))
+    first = lidar.apply(*nothing, velocity=[9, 0, 0], env=env, seed=0)
+    assert first.points.values.shape == (0, 3)
+    # It says nothing about lost packets, so what came before it still counts.
+    beams = lidar.beams(1.0)
+    full = lidar.apply(beams.t, 5 * beams.directions, previous=first, seed=0)
+    assert lidar.apply(*nothing, previous=full, seed=0).lost == full.lost is False
+    with pytest.raises(ValueError, match="earlier"):
+        lidar.apply(beams.t, 5 * beams.directions, previous=full, seed=0)
